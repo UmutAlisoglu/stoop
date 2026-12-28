@@ -55,7 +55,7 @@ function sample(t, tPrev, jx, jy) {
   for (const f of updaters) f(t, tPrev, cam); post.scene(scene, fx.children.length ? fx : null, cam);
 }
 function sunScreen(out) { v3.copy(cam.position).addScaledVector(U.uSunDir.value, 4000); const p = v3.clone().project(cam); const front = v3.sub(cam.position).dot(cam.getWorldDirection(new THREE.Vector3())) > 0; out.set(p.x * .5 + .5, p.y * .5 + .5, 0); if (!front || Math.abs(p.x) > 1.25 || Math.abs(p.y) > 1.25) return out; out.z = sunOcc(cam.position); return out; }
-function sunOcc(o) { const d = U.uSunDir.value; let v = 1; for (const b of window.__city.boxes) { let a = -1e9, e = 1e9; for (const k of [0, 1, 2]) { const c = o.getComponent(k), i = 1 / d.getComponent(k); let p = (b.min[k] - c) * i, q = (b.max[k] - c) * i; if (p > q) [p, q] = [q, p]; a = Math.max(a, p); e = Math.min(e, q); } if (a < e && e > 0) v = 0; } return v; }
+function sunOcc(o) { if (view.sunOcc) return view.sunOcc(o); const d = U.uSunDir.value; let v = 1; for (const b of window.__city.boxes) { let a = -1e9, e = 1e9; for (const k of [0, 1, 2]) { const c = o.getComponent(k), i = 1 / d.getComponent(k); let p = (b.min[k] - c) * i, q = (b.max[k] - c) * i; if (p > q) [p, q] = [q, p]; a = Math.max(a, p); e = Math.min(e, q); } if (a < e && e > 0) v = 0; } return v; }
 const sunS = new THREE.Vector3(); let sunSm = 0;
 const SHUTTER = 1 / 90; // seconds the virtual shutter stays open
 
@@ -72,11 +72,11 @@ function resize() { let w, h; if (CAPTURE) { w = +Q.get('w') || 1920; h = +Q.get
 
 init().then(async () => {
   resize(); await precompile(); const info = gl.getExtension('WEBGL_debug_renderer_info'); window.__info = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : '';
-  window.__shot = { frame(t, n, type, q) { frame = Math.round(t * 960) % 64; still(t, n); return canvas.toDataURL(type, q); }, live(t, type, q) { post.reset = true; for (let i = 14; i >= 0; i--) live(t - i / 60, t - (i + 1) / 60); return canvas.toDataURL(type, q); },
+  window.__shot = { frame(t, n, type, q) { view.before?.(t); frame = Math.round(t * 960) % 64; still(t, n); return canvas.toDataURL(type, q); }, live(t, type, q) { post.reset = true; for (let i = 14; i >= 0; i--) live(t - i / 60, t - (i + 1) / 60); return canvas.toDataURL(type, q); },
     bench(t, n = 30) { const px = new Uint8Array(4); const sync = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); live(t, t - 1 / 60); sync(); const a = performance.now(); for (let i = 0; i < n; i++) live(t + i / 600, t + i / 600 - 1 / 60); renderer.setRenderTarget(null); sync(); return +((performance.now() - a) / n).toFixed(2); },
     stats: () => ({ calls: post.calls, tris: post.tris, boxes: U.uBoxN.value }), post, U, scene, renderer, cam };
-  await warm(); const w0 = performance.now(); live(0, -1 / 60); post.reset = true; still(0, 1); gl.finish(); if (CAPTURE) window.__times.push('first ' + (performance.now() - w0).toFixed(0)); window.__ready = true; document.getElementById('load').style.opacity = 0;
-  if (Q.has('game')) { const { startGame } = await import('./game/game.js'); window.__game = startGame({ Q, CAPTURE, canvas, renderer, gl, scene, fx, cam, post, view, cast, live, still, resize, setScale: (k) => { dyn = k; resize(); }, getScale: () => dyn }); } else if (!CAPTURE) player();
+  await warm(); const w0 = performance.now(); live(0, -1 / 60); post.reset = true; still(0, 1); gl.finish(); if (CAPTURE) window.__times.push('first ' + (performance.now() - w0).toFixed(0)); document.getElementById('load').style.opacity = 0;
+  if (Q.has('game')) { const { startGame } = await import('./game/game.js'); window.__game = startGame({ Q, CAPTURE, canvas, renderer, gl, scene, fx, cam, post, view, cast, live, still, resize, setScale: (k) => { dyn = k; resize(); }, getScale: () => dyn }); } else if (!CAPTURE) player(); window.__ready = true;
 }).catch((e) => { console.error(e); window.__fail = String(e.stack || e); msg.textContent = 'This scene needs WebGL 2 with float render targets. ' + e.message; });
 
 // compile every program up front and in parallel, instead of one by one on the first frame
