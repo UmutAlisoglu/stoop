@@ -73,3 +73,6 @@ export function buildSky(renderer) {
   U.uSky.value = tex.texture;
   return tex;
 }
+
+// a twin of each material used for baking, so that main.js can start its shader early
+export const early = () => [pass(FS, { uS: { value: null }, uE: { value: 0 } }, { name: 'skybake' })];

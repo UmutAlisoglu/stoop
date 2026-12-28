@@ -41,3 +41,6 @@ export function buildFeatherTex(renderer) {
   for (let i = 0; i < NFEATH; i++) { m.uniforms.uL.value = i; draw(renderer, m, t, i); }
   renderer.setRenderTarget(null); m.dispose(); return t.texture;
 }
+
+// a twin of each material used for baking, so that main.js can start its shader early
+export const early = () => [pass(GEN, { uL: { value: 0 } }, { name: 'feathers' })];

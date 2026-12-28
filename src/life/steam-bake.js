@@ -42,10 +42,13 @@ void main(){ vec2 q=vUv*2.-1.; float j=h12(gl_FragCoord.xy); const int NS=84; fl
     a+=w*vec3(tr(od(p,vec3(1,0,0),j)*uK),tr(od(p,vec3(0,1,0),j)*uK),tr(od(p,vec3(0,0,1),j)*uK)); b+=w*vec3(tr(od(p,vec3(-1,0,0),j)*uK),tr(od(p,vec3(0,-1,0),j)*uK),tr(od(p,vec3(0,0,-1),j)*uK)); W+=w; T*=1.-s; if(T<.003)break; }
   float al=1.-T; vec3 fa=W>1e-4?a/W:vec3(.95),fb=W>1e-4?b/W:vec3(.95); oA=vec4(fa,al); oB=vec4(fb,al); }`;
 
+const noiseMat = (u) => pass(NOISE + `uniform float uZ; out vec4 o; void main(){ vec3 q=vec3(vUv,uZ); o=vec4(gf(q,4.,4),wf(q,4.),wf(q,8.),gf(q,12.,3)); }`, u, { name: 'steam-noise' });
+// twins that main.js uses to start the shaders early
+export const early = () => [noiseMat({}), pass(PUFF, {}, { name: 'steam-puff' }), pass(MARCH, {}, { name: 'steam-march' })];
 export function bakeSteam(renderer) {
   const S = 64, noise = new THREE.WebGL3DRenderTarget(S, S, S, { type: THREE.UnsignedByteType, format: THREE.RGBAFormat, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, depthBuffer: false, generateMipmaps: true });
   noise.texture.wrapR = THREE.RepeatWrapping; noise.texture.colorSpace = THREE.NoColorSpace;
-  const nm = pass(NOISE + `uniform float uZ; out vec4 o; void main(){ vec3 q=vec3(vUv,uZ); o=vec4(gf(q,4.,4),wf(q,4.),wf(q,8.),gf(q,12.,3)); }`, { uZ: { value: 0 } }, { name: 'steam-noise' });
+  const nm = noiseMat({ uZ: { value: 0 } });
   for (let z = 0; z < S; z++) { noise.texture.generateMipmaps = z === S - 1; nm.uniforms.uZ.value = (z + .5) / S; draw(renderer, nm, noise, z); } nm.dispose();
 
   const V = 72, vol = new THREE.WebGL3DRenderTarget(V, V, V, { type: THREE.UnsignedByteType, format: THREE.RedFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, generateMipmaps: false });

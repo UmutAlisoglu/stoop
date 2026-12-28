@@ -35,7 +35,7 @@ vec3 volIrr1(vec3 p,vec3 n){ int l=volIn(p,0)>.5?0:volIn(p,1)>.5?1:2; vec4 a=vol
 `;
 
 // one plane of voxels, traced. The picture is 64 x 64: the two axes of the plane in wrapped order
-const TRACE = /* glsl */`
+export const TRACE = /* glsl */`
 uniform int uAxis,uLev; uniform vec3 uBase,uIdx,uLo,uHi; uniform sampler2D uEmT,uEmG; uniform vec4 uEmB;
 uniform int uRays; /* slot 0 stays empty: ANGLE compiles once for slot 0 alone and once for all of them */
 layout(location=0) out vec4 oN; layout(location=1) out vec4 o0; layout(location=2) out vec4 o1; layout(location=3) out vec4 o2; layout(location=4) out vec4 o3; layout(location=5) out vec4 o4; layout(location=6) out vec4 o5;

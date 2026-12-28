@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { U, pass, draw, rt } from '../engine/core.js';
-import { bakeKit } from './kitbake.js';
+import { bakeKit, early as earlyKit } from './kitbake.js';
 
 // Tiling PBR texture set baked on the GPU into two texture arrays:
 //   A = albedo (sqrt encoded) + height,  B = normal.xy, roughness, cavity AO
@@ -116,3 +116,6 @@ void sampleSurfG(float layer,vec2 m,vec2 gx,vec2 gy,out vec3 alb,out float h,out
 vec3 bumpN(vec3 n,vec3 p,vec2 uv,vec2 nxy){vec3 q1=dFdx(p),q2=dFdy(p);vec2 s1=dFdx(uv),s2=dFdy(uv);vec3 r1=cross(q2,n),r2=cross(n,q1);vec3 T=r1*s1.x+r2*s2.x,B=r1*s1.y+r2*s2.y;float d=max(dot(T,T),dot(B,B));if(d<1e-20)return n;float s=inversesqrt(d);
   return normalize(n*sqrt(max(.05,1.-dot(nxy,nxy)))+(T*nxy.x+B*nxy.y)*s);}
 `;
+
+// a twin of each material used for baking, so that main.js can start its shader early
+export const early = () => [pass(FS, { uL: { value: 0 }, uPass: { value: 0 }, uH: { value: null } }, { name: 'texbake' }), ...earlyKit()];
