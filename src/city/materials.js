@@ -239,7 +239,7 @@ void main(){
   float ht; vec3 rr=reflect(rd,n); vec3 sp=traceRefl(vP,ng,rr,rough,.0012,ht);
   vec3 fb=sp*F; vec3 c=body*(1.-F)+fb;
   float nl=dot(n,uSunDir); float sv=dot(ng,uSunDir)>-.01?sunVis1(vP+ng*.3):0.; c+=sunSpec(n,-rd,f0,rough,nl)*sv;
-  c+=dirt*vec3(.10,.095,.085)*(ambient(vP,ng)+uSunCol*max(nl,0.)*sv+glassCaustics(vP,ng))/PI*.8;
+  c+=dirt*vec3(.10,.095,.085)*(ambient(vP,ng)+uSunCol*max(nl,0.)*sv)/PI*.8;
   emitG(c,n,rough,lum(F)*step(rough,.4),fb,0.);
 }`;
 export const glassMat = () => mat(GLASS_VS, GLASS_FS, { name: 'glass', uniforms: { uKit: KU.uKit, uPix: KU.uPix } });
