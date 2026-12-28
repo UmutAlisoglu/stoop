@@ -16,6 +16,9 @@ float fz(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*nz(p);p=mat2(1.6,1.2,
 export const noisy = (s) => NOISE + s.replace(/\bvn2\(/g, 'nz(').replace(/\bfbm2\(/g, 'fz(');
 // shadeSolid() without the window-shaped light patches: those start 6 m up, so for anything on the street they are dead code
 export const low = (shade) => shade.replace('glassCaustics(p,n)', 'vec3(0)');
+// Reflections on the street: what is mirrored in a mirrored building is followed only on surfaces smooth enough to show it (puddles, glass, chrome).
+// On damp asphalt and drops it was a fifth of the whole road
+export const calm = (m) => { const f = m.fragmentShader, s = f.replace('if(st<.5&&uBounces>1)', 'if(st<.5&&uBounces>1&&rough<.10)'); if (s === f) console.warn('street: traceRefl has changed, calm() does nothing'); m.fragmentShader = s; return m; };
 export const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 export const mix = (a, b, t) => a + (b - a) * t;
 

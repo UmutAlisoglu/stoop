@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mat, rng } from '../engine/core.js';
 import { SHADE } from '../city/materials.js';
-import { curve, rbox, Parts, canvasTex, clamp, SUNSOFT, noisy, low, uNz } from './street-kit.js';
+import { curve, rbox, Parts, canvasTex, calm, clamp, SUNSOFT, noisy, low, uNz } from './street-kit.js';
 
 // ================================================================== body design
 // Every shell is an implicit solid (side profile ∩ plan ∩ front view, filleted) sampled by casting rays from a spine,
@@ -398,7 +398,7 @@ void main(){
   emitG(c+em,wn,rough,coat>.02?Fr*mix(1.,ao,.6):0.,sp*Fr,0.); }`;
 
 
-export const carMat = (name, dec, far) => mat(CAR_VS, noisy(far ? CAR_FS_LOW : CAR_FS), { name: 'car-' + name + (far ? '-low' : ''), uniforms: { ...uniforms(name, dec), uNz } });
+export const carMat = (name, dec, far) => { const m = mat(CAR_VS, noisy(far ? CAR_FS_LOW : CAR_FS), { name: 'car-' + name + (far ? '-low' : ''), uniforms: { ...uniforms(name, dec), uNz } }); return far ? m : calm(m); };
 
 // ------------------------------------------------------------------ distant variant: one shape per silhouette, scaled to the size of the car
 // a few hundred of these make the lights of an avenue; paint, a band of glass, lamps with the same energy as up close
