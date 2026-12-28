@@ -4,6 +4,7 @@ import { COL, BLOCK } from './layout.js';
 import { solidMat, glassMat } from './materials.js';
 import { facadeMat, coreMat } from './facade.js';
 import { KU } from './kitbake.js';
+import { hidesBox } from '../engine/cull.js';
 import { kitModules, BLANK, ID } from './kit.js';
 
 // Draws the city around the camera. Everything is registered once as plain data:
@@ -36,7 +37,7 @@ export class CityStream {
   constructor(group) {
     this.group = group; this.solid = solidMat(); this.glass = glassMat(); this.facade = facadeMat(); this.core = coreMat(); this.blocks = new Map(); this.kinds = new Map(); this.tops = new Map(); this.nReady = 0; this.tiers = []; this.max = 240; this.R = 240; this.RG = 390; this.force = -1; /* set by tests: fixed range */ this.budget = .64e6; this.stat = { bays: 0, near: 0, trim: 0, blocks: 0, ms: 0, max: 0 };
     this.kit = kitModules(); this.pools = this.kit.map((k) => { const p = new Pool('bay-' + k.name, k.pg ? [k.geo, k.pg] : [k.geo], [this.solid, this.glass], 512); p.meshes.forEach((m, i) => { m.renderOrder = i ? .5 : -1; group.add(m); }); return p; });
-    this.free = []; this.near = []; this.nearN = 0; this.at = new THREE.Vector3(1e9, 0, 0); this.dir = new THREE.Vector3(); this.far = new THREE.Vector3(1e9, 0, 0); this.fdir = new THREE.Vector3(); this.list = new THREE.Vector3(1e9, 0, 0); this.casters = []; this.vis = []; this.want = []; KU.uKit.value.set(0, 0, 420, 0);
+    this.free = []; this.near = []; this.nearN = 0; this.at = new THREE.Vector3(1e9, 0, 0); this.asked = new THREE.Vector3(1e9, 0, 0); this.dir = new THREE.Vector3(); this.far = new THREE.Vector3(1e9, 0, 0); this.fdir = new THREE.Vector3(); this.list = new THREE.Vector3(1e9, 0, 0); this.casters = []; this.vis = []; this.want = []; KU.uKit.value.set(0, 0, 420, 0);
   }
   static key(x, z) { return (Math.floor(x / COL) + 64) * 256 + Math.floor(-z / BLOCK) + 64; }
   block(x, z) { const k = CityStream.key(x, z); let b = this.blocks.get(k); if (!b) this.blocks.set(k, b = new Block(Math.floor(x / COL), Math.floor(-z / BLOCK))); return b; }
@@ -69,7 +70,7 @@ export class CityStream {
   // which chunks could be needed soon
   relist(p) { for (let i = 0; i < this.nearN; i++) this.near[i].on = false; let n = 0; const R = Math.max(this.R, this.RG) + 26; for (const b of this.blocks.values()) { if (dBox(b, p.x, p.y, p.z) > R) continue; for (const t of b.tiers) { if (dBox(t, p.x, p.y, p.z) > R) continue; for (const c of t.chunks || (t.chunks = this.chunksOf(t))) if (dBox(c, p.x, p.y, p.z) < (this.kit[c.id].base ? this.RG : this.R) + 26) { c.on = true; this.want[n++] = c; } } }
     for (let i = 0; i < this.nearN; i++) { const c = this.near[i]; if (!c.on && c.A) { this.free.push(c.A); c.A = c.m = c.a = c.u = null; } } const o = this.near; this.near = this.want; this.want = o; this.nearN = n; this.list.copy(p); }
-  bays(p) { const { x, y, z } = p; for (const q of this.pools) q.n = 0; let bays = 0; for (let i = 0; i < this.nearN; i++) { const c = this.near[i], T = AX[c.s], out = (x - c.ox) * T[2] + (z - c.oz) * T[3]; if (out < -.6) continue; const d = dBox(c, x, y, z); if (d > (this.kit[c.id].base ? this.RG : this.R) + 1.6 || !seen(c, d)) continue; if (!c.A) this.fill(c); this.pools[c.id].push(c.m, c.a, c.u, c.n); bays += c.n; } let tris = 0; for (const q of this.pools) tris += q.end(); this.stat.bays = bays; this.stat.near = tris; return tris; }
+  bays(p) { const { x, y, z } = p; this.asked.copy(p); for (const q of this.pools) q.n = 0; let bays = 0; for (let i = 0; i < this.nearN; i++) { const c = this.near[i], T = AX[c.s], out = (x - c.ox) * T[2] + (z - c.oz) * T[3]; if (out < -.6) continue; const d = dBox(c, x, y, z); if (d > (this.kit[c.id].base ? this.RG : this.R) + 1.6 || !seen(c, d) || hidesBox(c.x0, c.y0, c.z0, c.x1, c.y1, c.z1)) continue; if (!c.A) this.fill(c); this.pools[c.id].push(c.m, c.a, c.u, c.n); bays += c.n; } let tris = 0; for (const q of this.pools) tris += q.end(); this.stat.bays = bays; this.stat.near = tris; return tris; }
 
   // ---------------------------------------------------------------- trim and roof furniture, block by block
   trim(p) { const { x, y, z } = p; for (const k of this.kinds.values()) { k.a.n = 0; if (k.b) k.b.n = 0; } let nb = 0; const V = this.vis; let n = 0; for (const b of this.blocks.values()) { b.d = dBox(b, x, y, z); if (b.d < this.reach && seen(b, b.d)) V[n++] = b; } 
@@ -86,6 +87,7 @@ export class CityStream {
     const cut = this.cut = this.at.distanceToSquared(p) > 2500; if (cut || this.list.distanceToSquared(p) > 300) this.relist(p);
     let busy = false; // one job per frame: refill the bays, or refill the trim, or prepare what comes next
     if (cut || this.at.distanceToSquared(p) > 1.4 || this.dir.x * dx + this.dir.y * dy + this.dir.z * dz < .9988) { busy = true; for (let k = 0; k < (cut ? 5 : 1); k++) { const tris = this.bays(p), f = Math.sqrt(this.budget / Math.max(tris, 1)), R = this.force >= 0 ? this.force : Math.min(this.max, Math.max(80, this.R * (f < 1 ? Math.max(f, cut ? .6 : .97) : Math.min(f, cut ? 1.3 : 1.01)))); const same = Math.abs(R - this.R) < .5; this.R = R; this.RG = this.force >= 0 ? R : R * 1.62; if (cut) this.relist(p); if (same) break; } if (cut) this.bays(p); this.at.copy(p); this.dir.set(dx, dy, dz); KU.uKit.value.x = this.R; KU.uKit.value.y = this.RG; }
+    else if (this.asked.distanceToSquared(p) > .02) this.bays(p); // what buildings hide has to be asked again after 14 cm
     const tm = this.far.distanceToSquared(p), td = this.fdir.x * dx + this.fdir.y * dy + this.fdir.z * dz; if (cut || ((tm > 36 || td < .9988) && !busy) || tm > 80 || td < .9978) { busy = true; this.trim(p); this.far.copy(p); this.fdir.set(dx, dy, dz); for (const w of this.walls) w.d = dBox(w.box, p.x, p.y, p.z); this.walls.sort(byD); for (let i = 0; i < this.walls.length; i++) { const w = this.walls[i]; w.big.renderOrder = 1 + i * .01; w.core.renderOrder = -3 + i * .01; w.core.visible = w.d < 1200; } }
     if (!busy) { let n = 0; for (let i = 0; i < this.nearN && n < 24; i++) if (!this.near[i].A) { this.fill(this.near[i]); n++; }
       let best = null, bd = this.reach + 120, old = null, od = this.reach + 400; for (const b of this.blocks.values()) if (b.ready) { if (b.d > od) { od = b.d; old = b; } } else if (b.d < bd) { bd = b.d; best = b; } if (best) this.finish(best, .5); else if (old && this.nReady > 420) this.drop(old); }
