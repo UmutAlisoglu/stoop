@@ -24,9 +24,8 @@ export function buildVolume(renderer, emitters) {
   const A = mk(), B = mk(); const E = emitters.slice(0, 24); const ep = Array.from({ length: 24 }, (_, i) => E[i] ? new THREE.Vector4(...E[i].p, E[i].r) : new THREE.Vector4(0, -1e4, 0, 1)), ec = Array.from({ length: 24 }, (_, i) => new THREE.Vector3(...(E[i] ? E[i].c : [0, 0, 0])));
   const u = { uSlice: { value: 0 }, uDir: { value: 0 }, uN: { value: new THREE.Vector3(NX, NY, NZ) }, uEP: { value: ep }, uEC: { value: ec }, uBounce: { value: 0 } };
   const m = pass(/* glsl */`uniform float uSlice; uniform int uDir; uniform vec3 uN; uniform vec4 uEP[24]; uniform vec3 uEC[24]; uniform float uBounce; out vec4 o;
-  void main(){ vec3 q=vec3(gl_FragCoord.xy,uSlice+.5)/uN; vec3 p=uVolMin+q*uVolSize; float inside=0.;
-    for(int i=0;i<uBoxN;i++){vec3 a=BOXA(i).xyz-.2,b=BOXB(i).xyz+.2; if(all(greaterThan(p,a))&&all(lessThan(p,b)))inside=1.;}
-    if(inside>.5){o=vec4(0);return;}
+  void main(){ vec3 q=vec3(gl_FragCoord.xy,uSlice+.5)/uN; vec3 p=uVolMin+q*uVolSize; 
+    if(inBox(p,.2)){o=vec4(0);return;}
     vec3 N=uDir==0?vec3(1,0,0):uDir==1?vec3(-1,0,0):uDir==2?vec3(0,1,0):uDir==3?vec3(0,-1,0):uDir==4?vec3(0,0,1):vec3(0,0,-1);
     vec3 T=abs(N.y)>.5?vec3(1,0,0):vec3(0,1,0),Bn=cross(N,T); vec3 acc=vec3(0); const int K=72; float rot=h13(p)*6.283;
     for(int k=0;k<K;k++){ float r=sqrt((float(k)+.5)/float(K)),a=float(k)*2.39996+rot; vec3 d=normalize(T*r*cos(a)+Bn*r*sin(a)+N*sqrt(max(0.,1.-r*r)));

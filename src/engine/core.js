@@ -1,8 +1,8 @@
 import * as THREE from 'three';
+import { G, GRID, buildGrid } from './grid.js';
 
 // ---------------------------------------------------------------- shared uniforms
-const v4 = (n) => Array.from({ length: n }, () => new THREE.Vector4());
-export const MAX_BOX = 96;
+export const MAX_BOX = 96; // how many buildings city.boxes lists; the shaders see all of them (grid.js)
 export const U = {
   uTime: { value: 0 }, uPrevTime: { value: 0 }, uFrame: { value: 0 },
   uVP: { value: new THREE.Matrix4() }, uPrevVP: { value: new THREE.Matrix4() }, uPV: { value: new THREE.Matrix4() },
@@ -11,7 +11,7 @@ export const U = {
   uSky: { value: null },
   uShadowMap: { value: null }, uShadowMat: { value: new THREE.Matrix4() }, uShadowInfo: { value: new THREE.Vector4() },
   uVol: { value: null }, uVolMin: { value: new THREE.Vector3() }, uVolSize: { value: new THREE.Vector3(1, 1, 1) }, uVolOn: { value: 0 },
-  uBoxMin: { value: v4(MAX_BOX) }, uBoxMax: { value: v4(MAX_BOX) }, uBoxN: { value: 0 },
+  uBoxN: { value: 0 }, ...G,
   uTexA: { value: null }, uTexB: { value: null },
   uRes: { value: new THREE.Vector2(1, 1) },
   uFalcon: { value: new THREE.Vector3() },
@@ -51,11 +51,7 @@ export const LIGHT = /* glsl */`
 uniform vec3 uCam,uSunDir,uSunCol,uVolMin,uVolSize,uFalcon; uniform float uVolOn,uTime,uFrame;
 uniform sampler2D uSky; uniform sampler2D uShadowMap; uniform mat4 uShadowMat; uniform vec4 uShadowInfo;
 uniform sampler3D uVol;
-uniform vec4 uBoxMin[${MAX_BOX}]; uniform vec4 uBoxMax[${MAX_BOX}]; uniform int uBoxN;
-/* building i: BOXA = min corner + style (below .5 is glass), BOXB = max corner + seed. Use these, never the storage behind them. */
-#define BOXA(i) uBoxMin[i]
-#define BOXB(i) uBoxMax[i]
-vec3 sky(vec3 d,float lod){vec2 uv=vec2(atan(d.x,-d.z)/(2.*PI)+.5,acos(clamp(d.y,-1.,1.))/PI);return textureLod(uSky,uv,lod).rgb;}
+${GRID}vec3 sky(vec3 d,float lod){vec2 uv=vec2(atan(d.x,-d.z)/(2.*PI)+.5,acos(clamp(d.y,-1.,1.))/PI);return textureLod(uSky,uv,lod).rgb;}
 float sunVis1(vec3 p){
   vec3 s=(uShadowMat*vec4(p,1.)).xyz; if(any(lessThan(s,vec3(0)))||any(greaterThan(s,vec3(1))))return 1.;
   return step(s.z-uShadowInfo.z,textureLod(uShadowMap,s.xy,0.).r);}
@@ -83,11 +79,6 @@ vec3 volIrr(vec3 p,vec3 n){
   return mix(v,skyI,smoothstep(0.,40.,outd));}
 vec3 ambient(vec3 p,vec3 n){return uVolOn>.5?volIrr(p+n*1.6,n):sky(normalize(n+vec3(0,.4,0)),7.)*PI*.5;}
 // --- traced city reflections against the building massing
-bool boxHit(vec3 ro,vec3 inv,int i,inout float tm){vec3 a=(BOXA(i).xyz-ro)*inv,b=(BOXB(i).xyz-ro)*inv;vec3 lo=min(a,b),hi=max(a,b);
-  float n=max(max(lo.x,lo.y),lo.z),f=min(min(hi.x,hi.y),hi.z); if(n<f&&n>.02&&n<tm){tm=n;return true;}return false;}
-int traceBoxes(vec3 ro,vec3 rd,inout float t){vec3 inv=1./(rd+vec3(equal(rd,vec3(0)))*1e-6);int id=-1;for(int i=0;i<uBoxN;i++){if(boxHit(ro,inv,i,t))id=i;}return id;}
-vec3 boxNormal(vec3 p,int i){vec3 c=(BOXA(i).xyz+BOXB(i).xyz)*.5,h=(BOXB(i).xyz-BOXA(i).xyz)*.5;vec3 d=abs(p-c)/h;vec3 s=sign(p-c);
-  return d.x>d.y&&d.x>d.z?vec3(s.x,0,0):d.y>d.z?vec3(0,s.y,0):vec3(0,0,s.z);}
 // style<.5: glass tower, else masonry
 vec3 proxyShade(vec3 p,vec3 n,vec3 rd,float style,float seed,float fw,bool useVol,vec3 second){
   vec3 irr=useVol?ambient(p,n):sky(normalize(n+vec3(0,.5,0)),7.)*1.4*smoothstep(-40.,300.,p.y);
@@ -196,5 +187,5 @@ export const lerp = (a, b, t) => a + (b - a) * t;
 export const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 export const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 
-// the buildings that reflections, bounce light and sun tests can see: [{ min, max, style, seed }], nearest or most important first
-export function setBoxes(list) { const n = Math.min(list.length, MAX_BOX); for (let i = 0; i < n; i++) { const b = list[i]; U.uBoxMin.value[i].set(b.min[0], b.min[1], b.min[2], b.style); U.uBoxMax.value[i].set(b.max[0], b.max[1], b.max[2], b.seed); } U.uBoxN.value = n; return list.slice(0, n); }
+// the buildings that reflections, bounce light and sun tests can see: [{ min, max, style, seed }], several thousand are fine
+export function setBoxes(list) { U.uBoxN.value = list.length; setBoxes.info = buildGrid(list); return list; }
