@@ -14,7 +14,7 @@ const Z = new Float32Array(W * H), Y = new Float32Array(W * H), C = new Float32A
 let B = new Float32Array(0), nB = 0, limit = .004, ready = false; const S = cull.stat;
 
 // the buildings that may hide things: [{ min, max }]. thin or open: true on an entry (a stepped crown, a mast) means that one can see past it
-export function occluders(list) { list = list.filter((b) => !b.open && !b.thin); nB = list.length; B = new Float32Array(nB * 6); list.forEach((b, i) => { for (let k = 0; k < 3; k++) { B[i * 6 + k] = b.min[k]; B[i * 6 + 3 + k] = b.max[k]; } }); ready = false; }
+export function occluders(list) { list = list.filter((b) => { const w = b.max[0] - b.min[0], h = b.max[1] - b.min[1], d = b.max[2] - b.min[2]; return !b.open && !b.thin && ((w + d) * h > 150 || w * d > 300); }); nB = list.length; B = new Float32Array(nB * 6); list.forEach((b, i) => { for (let k = 0; k < 3; k++) { B[i * 6 + k] = b.min[k]; B[i * 6 + 3 + k] = b.max[k]; } }); ready = false; }
 
 // one wall or roof, four corners in P (clip x, y, w), into Z as 1/w
 function face(a, b, c, d) {

@@ -186,4 +186,6 @@ export const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 export const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 
 // the buildings that reflections, bounce light, sun tests and culling (cull.js) can see: [{ min, max, style, seed }], several thousand are fine
-export function setBoxes(list) { U.uBoxN.value = list.length; setBoxes.info = buildGrid(list); occluders(list); return list; }
+// Machinery and masts on the roofs are too small to matter for light, but make up a third of the list: rays do without what stands above the street and is smaller than 60 square metres
+const matters = (b) => { const h = b.max[1] - b.min[1], a = Math.max(b.max[0] - b.min[0], b.max[2] - b.min[2]) * h; return b.min[1] < 2 || a >= (b.thin ? 180 : 60); };
+export function setBoxes(list) { U.uBoxN.value = list.length; setBoxes.info = buildGrid(list.length > 5000 ? list.filter(matters) : list); occluders(list); return list; }
