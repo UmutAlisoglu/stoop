@@ -78,7 +78,7 @@ void main(){
   if(!meshuv)uvm+=floor(vSeed*37.)*vec2(.77,0.);
   vec3 alb;float h,r,ao;vec2 nxy; sampleSurf(layer,uvm,alb,h,nxy,r,ao);
   alb*=vC; r*=vM.z; float metal=vM.y; ao*=vAO;
-  if(an.y<.7)weather(uvm,vP.y,vSeed,metal,alb,r); else if(layer==5.||layer==11.||layer==3.)roofTop(vP,layer,alb,r,nxy,ao);
+  if(an.y<.7)weather(uvm,vP.y,vSeed,layer==9.?1.:metal,alb,r); else if(layer==5.||layer==11.||layer==3.)roofTop(vP,layer,alb,r,nxy,ao);
   vec3 n=bumpN(ng,vP,uvm,nxy);
   float d=distance(vP,uCam); r=clamp(sqrt(r*r+min(.18,d*.0006)*.4),.04,1.);
   vec3 fb;float F; gSun=sat(vSun)*graze(ng,n); vec3 c=shadeSolid(vP,ng,n,alb,r,metal,ao,ign(gl_FragCoord.xy+5.588*uFrame),fb,F);
@@ -155,7 +155,7 @@ void glassBody(vec3 P,vec3 ng,vec3 rd,vec2 uv,vec4 I,vec4 T4,vec4 Pn,vec3 Lp,vec
   // structural warp: each pane sits a hair out of plane and bows with its seals
   /* Panes are flat to a millimetre or two. So what they mirror is clear inside each pane, a little stretched or squeezed by its bow, and jumps in a straight line to the next one */
   vec2 tilt=(h22(I.xy*1.31+I.z*91.+Pn.xy)-.5)*.0064,bow=(uv-.5)*vec2(.0085,.0060)*(paneId*1.7-.6); bow.x+=(uv.y-.5)*(fract(paneId*31.)-.5)*.0034;
-  vec2 w=(tilt+bow+vec2(0.,sin(Lp.y*11.+paneId*40.)*.00045))*(1.-far);
+  vec2 w=(tilt+bow+vec2(0.,sin(Lp.y*11.+paneId*40.)*.00045))*(1.-far)*(1.-far)*(1.-far); /* gone before a pane is as small as a pixel */
   vec3 T=normalize(cross(vec3(0,1,0),ng)); n=normalize(ng+T*w.x+vec3(0,1,0)*w.y);
   float nv=max(dot(n,-rd),.0); f0=curtain>.5?T4.rgb*.36+.07:vec3(.06); F=f0+(1.-f0)*pow(1.-nv,5.);
   float grime=vn2(vec2(Lp.x*2.7+I.x*3.1,Lp.y*.12+I.y*1.1+I.z*9.))*.6+.4*vn2(P.zy*3.); float edge=1.-smoothstep(.0,.07,min(min(uv.x,1.-uv.x)*Pn.x,min(uv.y,1.-uv.y)*Pn.y)); dirt=mix(sat(smoothstep(.45,.95,grime)*.55+edge*.35),.18,far);
