@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { U, pass, draw, rt } from '../engine/core.js';
+import { bakeKit } from './kitbake.js';
 
 // Tiling PBR texture set baked on the GPU into two texture arrays:
 //   A = albedo (sqrt encoded) + height,  B = normal.xy, roughness, cavity AO
-export const L = { LIME: 0, GRANITE: 1, BRICK: 2, CONCRETE: 3, ASPHALT: 4, GRAVEL: 5, COPPER: 6, WOOD: 7, RUST: 8, METAL: 9, PAVE: 10, TAR: 11 };
-export const TILE = [4.8, 3.2, 1.72, 4.0, 3.0, 2.0, 3.0, 2.24, 2.0, 3.0, 3.0, 4.0];
-const NLAYER = 12, SIZE = 1024;
+export const L = { LIME: 0, GRANITE: 1, BRICK: 2, CONCRETE: 3, ASPHALT: 4, GRAVEL: 5, COPPER: 6, WOOD: 7, RUST: 8, METAL: 9, PAVE: 10, TAR: 11, PALE: 12, STONE: 13 }; // PALE (brick) and STONE (sandstone, terracotta) are near white, the building's tint colours them
+export const TILE = [4.8, 3.2, 1.72, 4.0, 3.0, 2.0, 3.0, 2.24, 2.0, 3.0, 3.0, 4.0, 1.72, 3.6];
+const NLAYER = 14, SIZE = 1024;
 
 const FS = /* glsl */`
 uniform int uL; uniform int uPass; uniform sampler2D uH; out vec4 o;
@@ -56,6 +57,12 @@ vec4 surf(vec2 u,out float r){
     float n=pf(u,3.,5),b=pn2(u,vec2(6.,512.));vec2 g=fract(u*vec2(2.,1.));vec2 e=min(g,1.-g)*vec2(1.5,3.);float j=smoothstep(.003,.008,min(e.x,e.y));c=vec3(.50,.51,.52)*(.86+.12*n+.08*b);float dr=smoothstep(.5,.85,pn2(u,vec2(80.,2.)));c*=1.-.28*dr;c*=mix(.35,1.,j);h=.5*j+.12*n+.02*b;r=.30+.16*n+.12*dr;
   }else if(uL==10){ // sidewalk flags
     vec2 g=u*2.;vec2 id=floor(g),f=fract(g);vec2 e=min(f,1.-f)*1.5;float j=smoothstep(.006,.014,min(e.x,e.y));float n=pf(u,6.,8),f2=pf(u+.6,90.,3);c=vec3(.29,.28,.265)*(.6+.35*h12(id+4.)+.42*n)*(.88+.24*f2);float gum=smoothstep(.86,.9,pn(u,46.));c*=1.-.55*gum;c=mix(vec3(.05),c,j);h=.6*j+.15*n+.12*f2+.04*h12(id);r=.70+.18*f2-.1*gum;
+  }else if(uL==12){ // pale face brick
+    vec2 g=u*vec2(8.,24.);float row=floor(g.y);g.x+=.5*mod(row,2.);vec2 id=vec2(mod(floor(g.x),8.),row);vec2 f=fract(g);vec2 e=min(f,1.-f)*vec2(.215,.0717);float wob=(pn(u,90.)-.5)*.005;float j=smoothstep(.003,.0075,min(e.x,e.y)+wob);
+    float t=h12(id+2.),t2=h12(id+9.),n=pf(u,40.,5);c=mix(vec3(.50,.485,.46),vec3(.66,.65,.62),t);c=mix(c,vec3(.40,.375,.35),step(.90,t2)*.6);c*=.80+.38*n;c*=1.-.22*smoothstep(.45,.8,pf(u+.2,3.,6));c=mix(vec3(.33,.32,.30)*(.8+.4*n),c,j);h=.5*j+.12*t*j+.2*n;r=.70+.14*n;
+  }else if(uL==13){ // smooth sandstone or terracotta blocks
+    vec2 g=u*vec2(3.,6.);float row=floor(g.y);g.x+=.5*mod(row,2.);vec2 id=vec2(mod(floor(g.x),3.),row);vec2 f=fract(g);vec2 e=min(f,1.-f)*vec2(1.2,.6);float j=smoothstep(.003,.010,min(e.x,e.y));float n=pf(u,6.,7),bed=pn2(u,vec2(3.,90.))*.6+pn2(u+.3,vec2(7.,210.))*.4,f2=pf(u+.5,70.,3);
+    c=vec3(.60,.585,.56)*(.78+.16*h12(id+3.)+.22*n+.10*bed);c*=.92+.16*f2;c*=1.-.30*smoothstep(.60,.82,pf(u+.7,4.,5));c=mix(c*.42,c,j);h=.5*j+.14*n+.10*bed+.08*f2;r=.74+.12*f2;
   }else { // tar paper rolls
     float g=u.y*4.;float id=floor(g),f=fract(g);float seam=smoothstep(.0,.02,f)*smoothstep(1.,.985,f);float n=pf(u,5.,7),f2=pf(u,120.,2);float wr=pow(pn2(u+vec2(n*.05),vec2(5.,60.)),3.);c=vec3(.052,.051,.052)*(.6+.8*n)*(.85+.3*f2);c=mix(c,vec3(.14,.135,.13),smoothstep(.55,.8,pf(u+.4,3.,5))*.55);c*=mix(.45,1.,seam);c*=.85+.25*h11(id);h=.35*seam+.15*f<1.?.35*seam+.2*f+.18*wr+.12*n:0.;r=.80-.22*smoothstep(.5,.7,n);
   }
@@ -88,6 +95,7 @@ export function buildTextures(renderer) {
   }
   renderer.setRenderTarget(null); tmp.dispose(); m.dispose();
   U.uTexA.value = A.texture; U.uTexB.value = B.texture;
+  bakeKit(renderer);
 }
 
 // Surface sampling shared by all solid materials. vM: x=layer(+.5 → use mesh uv), y=metalness, z=roughness scale, w=baked AO

@@ -3,21 +3,30 @@ import { mat, U } from '../engine/core.js';
 import { SURF } from './textures.js';
 
 // ------------------------------------------------------------------ textured solids
+// painted timber and canvas, picked per bay
+export const ACCENT = /* glsl */`vec3 accent(vec2 k){ float r=h11(k.x*3.7+k.y*97.+.5); vec3 c=r<.18?vec3(.10,.25,.15):r<.34?vec3(.42,.07,.08):r<.50?vec3(.07,.12,.30):r<.66?vec3(.09,.09,.09):r<.76?vec3(1.25,1.12,.86):r<.86?vec3(.10,.30,.32):r<.94?vec3(.80,.10,.06):vec3(.95,.60,.10); return c*(.8+.4*fract(r*37.)); }
+`;
 const SOLID_VS = /* glsl */`
 in vec4 aM; in vec3 color;
 #ifdef USE_INSTANCING
-in vec4 aI; in vec4 aT;
+in vec4 aI; in vec4 aT; in vec4 aO; // aO: offset in metres added after scaling (.w: 1 none, 2+k part k of a shell, -1 bay of a facade)
 #endif
 #ifdef MOVING
 uniform mat4 uPrevModel;
 #endif
-out vec3 vP,vN,vC; out vec2 vU; flat out vec4 vM; out float vAO; flat out float vSeed;
+out vec3 vP,vN,vC; out vec2 vU; flat out vec4 vM; out float vAO; flat out float vSeed; out float vSun;
+uniform vec3 uSunDir;
+` + ACCENT + /* glsl */`
 void main(){
-  vec4 p=vec4(position,1.); vec3 n=normal; vC=color; vSeed=0.;
+  vec4 p=vec4(position,1.); vec3 n=normal; vC=color; vSeed=0.; vM=aM; vSun=1.;
   #ifdef USE_INSTANCING
-  p=instanceMatrix*p; mat3 im=mat3(instanceMatrix); n=im*(n/vec3(dot(im[0],im[0]),dot(im[1],im[1]),dot(im[2],im[2]))); vC*=aT.rgb; vSeed=aI.z;
+  p=instanceMatrix*p; mat3 im=mat3(instanceMatrix); n=im*(n/vec3(dot(im[0],im[0]),dot(im[1],im[1]),dot(im[2],im[2]))); vSeed=aI.z;
+  if(aM.x<-1.5){ vM.x=aI.x; vC*=mix(vec3(1),aT.rgb,aI.y); } else if(color.r<0.)vC=color.g*accent(aI.xz); else vC*=aT.rgb; if(aM.x>-1.5&&aM.x<-.5)vM.x=-aT.w; /* -1: masonry of the building, -2: its trim */
+  if(aO.w>1.5){ if(mod(floor(aI.w/exp2(aO.w-2.)),2.)<.5)p=vec4(instanceMatrix[3].xyz,1.); else p.xyz+=aO.xyz; }
+  /* a rib is lit from the side only where it stands clear of the shadow of the one before it. The main street has that in its shadow map (aI.w > 0) */
+  if(aO.w<-.5&&aI.w<0.&&abs(normal.x)>.5){ vec3 T=normalize(im[0]),N=normalize(im[2]); vSun=(position.z-aO.z+.045+aO.x*max(dot(uSunDir,N),0.)/max(abs(dot(uSunDir,T)),.02))/.05; }
   #endif
-  vec4 w=modelMatrix*p; vN=normalize(mat3(modelMatrix)*n); vP=w.xyz; vU=uv; vM=aM; vAO=aM.w;
+  vec4 w=modelMatrix*p; vN=normalize(mat3(modelMatrix)*n); vP=w.xyz; vU=uv; vAO=aM.w;
   vCur=uVP*w;
   #ifdef MOVING
   vPrv=uPrevVP*(uPrevModel*p);
@@ -26,10 +35,22 @@ void main(){
   #endif
   gl_Position=uPV*w;
 }`;
+// shared by every solid surface. weather: soot under ledges, run-off streaks, broad tonal drift. roofTop: sheets, patches and standing water where the noise dips
+export const WEATHER = /* glsl */`
+void weather(vec2 uvm,float py,float seed,inout vec3 alb,inout float r){ float s=vn2(vec2(uvm.x*1.7,py*.035))*.55+vn2(vec2(uvm.x*6.3,py*.12+3.))*.45; float st=smoothstep(.48,.82,s);
+    float drift=vn2(uvm*vec2(.09,.05)+seed*13.); alb*=mix(1.,.52,st*.75)*mix(.80,1.14,drift); r*=mix(1.,.62,st*.8);
+    alb*=mix(vec3(1),vec3(.93,.96,1.02),st); }
+void roofTop(vec3 P,float layer,inout vec3 alb,inout float r,inout vec2 nxy,inout float ao){ vec2 q=P.xz; float wf=fbm2(q*.13+P.y*1.3)+.05*(vn2(q*1.9)-.5); float w=smoothstep(.585,.605,wf),silt=smoothstep(.545,.583,wf)*(1.-w)*(.5+.5*vn2(q*5.)); float damp=smoothstep(.44,.66,fbm2(q*.11+P.y*.7+5.));
+      // roofing sheets, patched seams, ponding stains and a walkway of pavers
+      vec2 rs=vec2(q.x/1.05,q.y/11.); rs.y+=.5*mod(floor(rs.x),2.); vec2 rf=fract(rs); float seam=layer==11.?1.-.45*smoothstep(.05,.0,min(rf.x,1.-rf.x)*1.05)-.35*smoothstep(.06,.0,min(rf.y,1.-rf.y)*11.):1.; vec2 pc=floor(q/vec2(4.7,3.9)); float patchy=step(.86,h12(pc+floor(P.y))); 
+      alb*=seam*mix(1.,.80+.4*h12(floor(rs)),layer==11.?1.:0.)*mix(1.,.62,patchy*step(.12,fract(q.x/4.7))*step(.16,fract(q.y/3.9)))*mix(1.,.72,damp)*(.82+.36*vn2(q*.045+P.y)); 
+      alb=mix(alb,vec3(.20,.18,.155),silt*.55); alb*=mix(1.,.42,w); r=mix(mix(r,r*.8,damp),.045,w); nxy*=1.-.96*w; ao=mix(ao,1.,w);}
+`;
 export const SHADE = /* glsl */`
+float gSun=1.; /* extra sun occlusion known to the caller */
 vec3 shadeSolid(vec3 p,vec3 ng,vec3 n,vec3 alb,float rough,float metal,float ao,float rnd,out vec3 fb,out float F){
   vec3 v=normalize(uCam-p); vec3 f0=mix(vec3(.04),alb,metal),dif=alb*(1.-metal);
-  float nl=dot(n,uSunDir); float sv=dot(ng,uSunDir)>-.02&&nl>0.?sunVis(p,ng,rnd):0.; vec3 irr=ambient(p,n);
+  float nl=dot(n,uSunDir); float sv=gSun>0.&&dot(ng,uSunDir)>-.02&&nl>0.?sunVis(p,ng,rnd)*min(gSun,1.):0.; vec3 irr=ambient(p,n);
   vec3 bounce=glassCaustics(p,n);
   vec3 c=dif/PI*(irr*ao+uSunCol*max(nl,0.)*sv+bounce); c+=sunSpec(n,v,f0,rough,nl)*sv;
   float nv=max(dot(n,v),.03); vec3 r=reflect(-v,n); vec3 eb=envBRDF(f0,rough,nv); float so=sat(pow(nv+ao,exp2(-16.*rough-1.))-1.+ao);
@@ -40,8 +61,8 @@ vec3 shadeSolid(vec3 p,vec3 ng,vec3 n,vec3 alb,float rough,float metal,float ao,
   sp=ambient(p,normalize(mix(r,n,rough*rough)))/PI*(1.+.5*(1.-rough));
   fb=sp*eb*so; F=rough<.45?lum(eb)*so:0.; return c+fb;}
 `;
-const SOLID_FS = SURF + SHADE + /* glsl */`
-in vec3 vP,vN,vC; in vec2 vU; flat in vec4 vM; in float vAO; flat in float vSeed;
+const SOLID_FS = SURF + WEATHER + SHADE + /* glsl */`
+in vec3 vP,vN,vC; in vec2 vU; flat in vec4 vM; in float vAO; flat in float vSeed; in float vSun;
 uniform float uEmis;
 void main(){
   vec3 ng=normalize(vN); if(!gl_FrontFacing)ng=-ng; float layer=floor(vM.x+.01); bool meshuv=fract(vM.x)>.25;
@@ -49,19 +70,10 @@ void main(){
   if(!meshuv)uvm+=floor(vSeed*37.)*vec2(.77,0.);
   vec3 alb;float h,r,ao;vec2 nxy; sampleSurf(layer,uvm,alb,h,nxy,r,ao);
   alb*=vC; r*=vM.z; float metal=vM.y; ao*=vAO;
-  // weathering: soot under ledges, run-off streaks, broad tonal drift
-  if(an.y<.7){ float s=vn2(vec2(uvm.x*1.7,vP.y*.035))*.55+vn2(vec2(uvm.x*6.3,vP.y*.12+3.))*.45; float st=smoothstep(.48,.82,s);
-    float drift=vn2(uvm*vec2(.09,.05)+vSeed*13.); alb*=mix(1.,.52,st*.75)*mix(.80,1.14,drift); r*=mix(1.,.62,st*.8);
-    alb*=mix(vec3(1),vec3(.93,.96,1.02),st); }
-  else { // flat tops: standing water where the noise dips
-    if(layer==5.||layer==11.||layer==3.){ vec2 q=vP.xz; float wf=fbm2(q*.13+vP.y*1.3)+.05*(vn2(q*1.9)-.5); float w=smoothstep(.585,.605,wf),silt=smoothstep(.545,.583,wf)*(1.-w)*(.5+.5*vn2(q*5.)); float damp=smoothstep(.44,.66,fbm2(q*.11+vP.y*.7+5.));
-      // roofing sheets, patched seams, ponding stains and a walkway of pavers
-      vec2 rs=vec2(q.x/1.05,q.y/11.); rs.y+=.5*mod(floor(rs.x),2.); vec2 rf=fract(rs); float seam=layer==11.?1.-.45*smoothstep(.05,.0,min(rf.x,1.-rf.x)*1.05)-.35*smoothstep(.06,.0,min(rf.y,1.-rf.y)*11.):1.; vec2 pc=floor(q/vec2(4.7,3.9)); float patchy=step(.86,h12(pc+floor(vP.y))); 
-      alb*=seam*mix(1.,.80+.4*h12(floor(rs)),layer==11.?1.:0.)*mix(1.,.62,patchy*step(.12,fract(q.x/4.7))*step(.16,fract(q.y/3.9)))*mix(1.,.72,damp)*(.82+.36*vn2(q*.045+vP.y)); 
-      alb=mix(alb,vec3(.20,.18,.155),silt*.55); alb*=mix(1.,.42,w); r=mix(mix(r,r*.8,damp),.045,w); nxy*=1.-.96*w; ao=mix(ao,1.,w);} }
+  if(an.y<.7)weather(uvm,vP.y,vSeed,alb,r); else if(layer==5.||layer==11.||layer==3.)roofTop(vP,layer,alb,r,nxy,ao);
   vec3 n=bumpN(ng,vP,uvm,nxy);
   float d=distance(vP,uCam); r=clamp(sqrt(r*r+min(.18,d*.0006)*.4),.04,1.);
-  vec3 fb;float F; vec3 c=shadeSolid(vP,ng,n,alb,r,metal,ao,ign(gl_FragCoord.xy+5.588*uFrame),fb,F);
+  vec3 fb;float F; gSun=vSun; vec3 c=shadeSolid(vP,ng,n,alb,r,metal,ao,ign(gl_FragCoord.xy+5.588*uFrame),fb,F);
   c+=alb*uEmis; emitG(c,n,r,F,fb,0.);
 }`;
 export const solidMat = (o = {}) => mat(SOLID_VS, SOLID_FS, { name: 'solid', defines: Object.assign({ TRACE: 1 }, o.moving ? { MOVING: 1 } : {}), side: o.side ?? THREE.FrontSide, uniforms: Object.assign({ uEmis: { value: o.emis || 0 } }, o.moving ? { uPrevModel: { value: new THREE.Matrix4() } } : {}) });
@@ -91,6 +103,44 @@ vec3 room(vec3 o,vec3 d,vec3 dim,float seed,float litP,out float isLit){
     float per=step(.62,k.y)*max(step(length((vec2(fx-.18,m.y-1.36))*vec2(1.5,1.)),.12),step(abs(fx-.18)*1.5,.21*smoothstep(1.27,1.12,m.y)+.0)*step(m.y,1.24)*step(.45,m.y));
     float sil=max(desk*step(.2,k.z),max(mon,per)); c=mix(c,c*.10+mon*vec3(.35,.5,.75)*.25*isLit*step(.4,k.w),sil*step(.25,h.x+.2)); }
   return c+wall*.010; }
+`;
+// Everything about a pane except the ray it reflects: normal, Fresnel, dirt, and what is seen through it. Shared by the real panes and the flat walls.
+// I: bay, storey, seed, module width. T4: tint, .w > .5 curtain wall. Pn: pane size, kind, bays per room. Lp: position in the bay. far: 0 sharp .. 1 only the average of many windows
+export const GLASS = /* glsl */`
+vec3 deck(vec3 o,vec3 d,vec3 dim,float seed){ // parking deck: slab, strip lights, the tops of parked cars
+  d=mix(vec3(-1),vec3(1),step(0.,d))*max(abs(d),vec3(2e-4)); vec3 iv=1./d; float ty=((d.y>0.?dim.y:0.)-o.y)*iv.y,tz=(-dim.z-o.z)*iv.z,t=min(ty,tz); vec3 q=o+d*t,l=vec3(1.,.93,.80); float on=step(.12,h11(seed*3.1));
+  vec2 g=vec2(abs(fract(q.x/2.9)-.5)*2.9,abs(fract(q.z/6.)-.5)*6.); vec3 c=vec3(.17,.165,.155)*l*(.35+.65*exp(-g.y*.5)); if(t==ty&&d.y>0.)c=mix(c*.8,l*4.5*on,step(g.x,.07)*step(g.y,1.)); else if(t==ty)c*=.5;
+  for(int i=0;i<2;i++){ float zt=(-1.6-float(i)*6.5-o.z)*iv.z; vec3 m=o+d*zt; if(zt<t&&m.y<1.5){ float k=floor(m.x/2.75),r=h12(vec2(k,seed*31.+float(i))),x=abs(fract(m.x/2.75)-.5)*2.75; if(r<.72){ float cab=step(x,.62)*step(m.y,1.42),bod=step(x,.92)*step(m.y,.86); vec3 pc=r<.2?vec3(.5):r<.4?vec3(.05):r<.55?vec3(.14,.17,.24):vec3(.26,.05,.04); if(cab+bod>.5){ c=bod>.5?pc*l*.30:mix(vec3(.02),pc*l*.3,step(.54,x)+step(1.34,m.y)); t=zt; } } } }
+  return c*(.55+.6*on); }
+void glassBody(vec3 P,vec3 ng,vec3 rd,vec2 uv,vec4 I,vec4 T4,vec4 Pn,vec3 Lp,vec3 LD,vec2 Dm,float fwy,float far,out vec3 body,out vec3 n,out vec3 F,out vec3 f0,out float rough,out float dirt){
+  float curtain=step(.5,T4.w); float paneId=h12(I.xy*vec2(1.7,2.3)+I.z*57.+floor(Pn.xy*13.)+Pn.z*3.);
+  // structural warp: each pane sits a hair out of plane and bows with its seals
+  vec2 tilt=(h22(I.xy*1.31+I.z*91.+Pn.xy)-.5)*mix(.007,.011,curtain); vec2 bow=(uv-.5)*mix(.006,.017,curtain)*(paneId*2.-.7); 
+  vec2 wav=vec2(vn2(P.zy*.9+P.x+paneId*9.),vn2(P.zy*.9+P.x+31.))-.5; vec2 w=(tilt+bow+wav*mix(.004,.0055,curtain))*(1.-far);
+  vec3 T=normalize(cross(vec3(0,1,0),ng)); n=normalize(ng+T*w.x+vec3(0,1,0)*w.y);
+  float nv=max(dot(n,-rd),.0); f0=curtain>.5?T4.rgb*.36+.07:vec3(.06); F=f0+(1.-f0)*pow(1.-nv,5.);
+  float grime=vn2(vec2(Lp.x*2.7+I.x*3.1,Lp.y*.12+I.y*1.1+I.z*9.))*.6+.4*vn2(P.zy*3.); float edge=1.-smoothstep(.0,.07,min(min(uv.x,1.-uv.x)*Pn.x,min(uv.y,1.-uv.y)*Pn.y)); dirt=mix(sat(smoothstep(.45,.95,grime)*.55+edge*.35),.18,far);
+  rough=mix(.018,.10,dirt);
+  float lit=0.; bool store=Pn.z>1.5&&Pn.z<2.5,lobby=Pn.z>3.5;
+  if(Pn.z>.5&&Pn.z<1.5){ body=T4.rgb*T4.rgb*.055*ambient(P,ng)/PI; }
+  else {
+    float nb=Pn.w; float bay=floor(I.x/nb),W=Dm.x*abs(I.w); float seed=h13(vec3(bay,I.y,floor(I.z*991.)))+.013; vec3 dim=vec3(W*nb,Dm.y*(curtain>.5?3.9:3.6)-.45,4.2+3.*h11(seed*7.)); if(store)dim.y=4.4; if(lobby)dim=vec3(W*nb,Dm.y*4.7,8.5);
+    vec3 o=vec3(Lp.x+mod(I.x,nb)*W,clamp(Lp.y-.15,.02,dim.y-.02),0.); float litP=Pn.z>1.5?.97:.50+.16*sin(I.z*40.); 
+    if(Pn.z>2.5&&Pn.z<3.5){ body=deck(vec3(o.x,Lp.y,0.),normalize(LD),vec3(W*nb,2.72*Dm.y,15.),seed); F=vec3(0); rough=.5; dirt=0.; }
+    #ifndef NOSHOP
+    else if(store)body=shop(o,normalize(LD+vec3(0,0,-1e-4)),dim,seed,Lp,Pn.xy,uv);
+    #else
+    else if(store){ float ty=h11(seed*7.7); vec3 warm=ty<.35?vec3(1.,.90,.74)*1.75:ty<.60?vec3(1.,.78,.54)*1.55:ty<.82?vec3(1.,.60,.30)*1.75:vec3(.90,.97,1.)*1.8; float sh=vn2(vec2(o.x*2.3,floor(o.y*2.5)*7.)+seed*40.); body=warm*mix(.05+.30*sh*step(.18,fract(o.y*2.5)),.34,smoothstep(2.4,3.1,o.y))*mix(1.,.8,far); }
+    #endif
+    else body=room(o,LD,dim,lobby?seed+.31:seed,litP,lit)*(lobby?1.05:.62);
+    // roller shades / venetian blinds hang just inside the pane
+    float b=h12(I.xy+I.z*13.+floor(Pn.x*7.)); float drop=b<(curtain>.5?.80:.42)?0.:fract(b*13.7)*.85; if(Pn.z>1.5)drop=0.; float yy=1.-uv.y; float sh=smoothstep(drop+.004,drop-.004,yy)*step(.001,drop);
+    float slat=mix(1.,.55+.45*pulse(Lp.y/.055,.12,.88,fwy/.055),step(.7,b)); vec3 cloth=mix(vec3(.60,.55,.46),vec3(.34,.36,.37),fract(b*7.))*(curtain>.5?.62:1.); 
+    body=mix(body,cloth*(ambient(P,ng)/PI*.55+vec3(1.,.66,.36)*lit*.34)*slat,sh*.94);
+    if(far>0.&&Pn.z<1.5)body=mix(body,vec3(1.,.72,.45)*litP*(curtain>.5?AVGC:AVGM)+vec3(.02),far);
+    if(Pn.z<2.5||lobby)body*=curtain>.5?mix(vec3(1),T4.rgb*1.25,.75)*.78:vec3(.9);
+  }
+}
 `;
 const GLASS_FS = INTERIOR + /* glsl */`// storefronts: delis, boutiques, restaurants, pharmacies
 vec3 shelfWall(vec2 m,float seed,float k,vec3 warm,float sat_,float bright){ vec2 g=vec2(m.x/.15,m.y/.40),id=floor(g),f=fract(g); vec3 q=h32(id+seed*31.+k*7.); float grp=floor(m.x/.62); vec3 hue=h32(vec2(grp,id.y)+seed*13.); hue.g=min(hue.g,.35+.65*hue.r+.1); hue.b=min(hue.b,.25+.6*max(hue.r,hue.g)); vec3 goods=mix(hue*vec3(1.,.82,.62),vec3(lum(hue))*vec3(1.05,.95,.84),sat_); goods=mix(goods,q,.10); goods=mix(vec3(lum(goods))*vec3(1.08,.96,.80),goods,.42+.4*step(.86,q.z)); goods*=goods; goods*=vec3(1.05,.95,.80); 
@@ -136,30 +186,11 @@ vec3 shop(vec3 o,vec3 d,vec3 dim,float seed,vec3 lp,vec2 ps,vec2 uv){ float ty=h
     // OPEN in tube neon
     if(h.y<.45&&floor(o.x/max(ps.x,.1)+.02)==floor(h.z*2.99)){ vec2 z=(q-vec2(ps.x*.5,1.72))/.085; float w=abs(length(max(abs(z)-vec2(3.5,1.05),0.))+min(max(abs(z.x)-3.5,abs(z.y)-1.05),0.)-.55); vec2 a=z+vec2(3.,0),b=z+vec2(1.05,0),k=z-vec2(.75,0),m=z-vec2(2.75,0); float l=abs(length(a*vec2(1.25,.85))-.72); l=min(l,min(sg(b,vec2(-.5,-.85),vec2(-.5,.85)),abs(length((b-vec2(-.05,.40))*vec2(.95,1.))-.45)+step(b.x,-.5)*9.)); l=min(l,min(min(sg(k,vec2(-.5,-.85),vec2(-.5,.85)),sg(k,vec2(-.5,.85),vec2(.5,.85))),min(sg(k,vec2(-.5,0),vec2(.35,0)),sg(k,vec2(-.5,-.85),vec2(.5,-.85))))); l=min(l,min(min(sg(m,vec2(-.55,-.85),vec2(-.55,.85)),sg(m,vec2(.55,-.85),vec2(.55,.85))),sg(m,vec2(-.55,.85),vec2(.55,-.85)))); vec3 nc=vec3(.12,.45,1.); c+=nc*(4.*smoothstep(.16,.06,w)+.35*exp(-w*2.5)); c+=vec3(1.,.10,.05)*(6.*smoothstep(.17,.07,l)+.5*exp(-l*2.5)); } }
   return c; }
-` + SURF + /* glsl */`
+` + SURF + '\n#define AVGC 0.\n#define AVGM 0.\n' + GLASS + /* glsl */`
 in vec3 vP,vN,vL,vLD; in vec2 vU; flat in vec4 vI; flat in vec4 vT; flat in vec4 vPane; flat in vec2 vDim;
 void main(){
-  vec3 ng=normalize(vN); vec3 rd=normalize(vP-uCam); float dist=distance(vP,uCam);
-  float curtain=step(.5,vT.w); float paneId=h12(vI.xy*vec2(1.7,2.3)+vI.z*57.+floor(vPane.xy*13.)+vPane.z*3.);
-  // structural warp: each pane sits a hair out of plane and bows with its seals
-  vec2 tilt=(h22(vI.xy*1.31+vI.z*91.+vPane.xy)-.5)*mix(.007,.011,curtain); vec2 bow=(vU-.5)*mix(.006,.017,curtain)*(paneId*2.-.7); 
-  vec2 wav=vec2(vn2(vP.zy*.9+vP.x+paneId*9.),vn2(vP.zy*.9+vP.x+31.))-.5; vec2 w=tilt+bow+wav*mix(.004,.0055,curtain);
-  vec3 T=normalize(cross(vec3(0,1,0),ng)); vec3 n=normalize(ng+T*w.x+vec3(0,1,0)*w.y);
-  float nv=max(dot(n,-rd),.0); vec3 f0=curtain>.5?vT.rgb*.36+.07:vec3(.06); vec3 F=f0+(1.-f0)*pow(1.-nv,5.);
-  float grime=vn2(vec2(vL.x*2.7+vI.x*3.1,vL.y*.12+vI.y*1.1+vI.z*9.))*.6+.4*vn2(vP.zy*3.); float edge=1.-smoothstep(.0,.07,min(min(vU.x,1.-vU.x)*vPane.x,min(vU.y,1.-vU.y)*vPane.y)); float dirt=sat(smoothstep(.45,.95,grime)*.55+edge*.35);
-  float rough=mix(.018,.10,dirt);
-  vec3 body; float lit=0.;
-  if(vPane.z>.5&&vPane.z<1.5){ body=vT.rgb*vT.rgb*.055*ambient(vP,ng)/PI; }
-  else {
-    float nb=vPane.w; float bay=floor(vI.x/nb),W=vDim.x*vI.w; float seed=h13(vec3(bay,vI.y,floor(vI.z*991.)))+.013; vec3 dim=vec3(W*nb,vDim.y*(curtain>.5?3.9:3.6)-.45,4.2+3.*h11(seed*7.)); if(vPane.z>1.5)dim.y=4.4;
-    vec3 o=vec3(vL.x+mod(vI.x,nb)*W,clamp(vL.y-.15,.02,dim.y-.02),0.); float litP=vPane.z>1.5?.97:.50+.16*sin(vI.z*40.); 
-    if(vPane.z>1.5)body=shop(o,normalize(vLD+vec3(0,0,-1e-4)),dim,seed,vL,vPane.xy,vU); else body=room(o,vLD,dim,seed,litP,lit)*.62;
-    // roller shades / venetian blinds hang just inside the pane
-    float b=h12(vI.xy+vI.z*13.+floor(vPane.x*7.)); float drop=b<(curtain>.5?.80:.42)?0.:fract(b*13.7)*.85; if(vPane.z>1.5)drop=0.; float yy=1.-vU.y; float sh=smoothstep(drop+.004,drop-.004,yy)*step(.001,drop);
-    float slat=mix(1.,.55+.45*pulse(vL.y/.055,.12,.88,fwidth(vL.y)/.055),step(.7,b)); vec3 cloth=mix(vec3(.60,.55,.46),vec3(.34,.36,.37),fract(b*7.))*(curtain>.5?.62:1.); 
-    body=mix(body,cloth*(ambient(vP,ng)/PI*.55+vec3(1.,.66,.36)*lit*.34)*slat,sh*.94);
-    body*=curtain>.5?mix(vec3(1),vT.rgb*1.25,.75)*.78:vec3(.9);
-  }
+  vec3 ng=normalize(vN),rd=normalize(vP-uCam),body,n,F,f0; float rough,dirt;
+  glassBody(vP,ng,rd,vU,vI,vT,vPane,vL,vLD,vDim,fwidth(vL.y),0.,body,n,F,f0,rough,dirt);
   float ht; vec3 rr=reflect(rd,n); vec3 sp=traceRefl(vP,ng,rr,rough,.0012,ht);
   vec3 fb=sp*F; vec3 c=body*(1.-F)+fb;
   float nl=dot(n,uSunDir); float sv=dot(ng,uSunDir)>-.01?sunVis1(vP+ng*.3):0.; c+=sunSpec(n,-rd,f0,rough,nl)*sv;
@@ -208,8 +239,8 @@ in vec3 vP; void main(){ vec3 rd=normalize(vP-uCam); float nv=max(-rd.y,.004); f
 
 // ------------------------------------------------------------------ depth only (sun shadow map)
 export const depthMat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, side: THREE.DoubleSide, colorWrite: false,
-  vertexShader: `uniform mat4 uLVP; void main(){vec4 p=vec4(position,1.);
+  vertexShader: `uniform mat4 uLVP; in vec4 aO,aI; void main(){vec4 p=vec4(position,1.);
   #ifdef USE_INSTANCING
-  p=instanceMatrix*p;
+  p=instanceMatrix*p; if(aO.w>1.5){ if(mod(floor(aI.w/exp2(aO.w-2.)),2.)<.5)p=vec4(instanceMatrix[3].xyz,1.); else p.xyz+=aO.xyz; }
   #endif
   gl_Position=uLVP*modelMatrix*p;}`, fragmentShader: `precision highp float; out vec4 o; void main(){o=vec4(1);}`, uniforms: { uLVP: { value: new THREE.Matrix4() } } });
