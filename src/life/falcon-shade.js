@@ -61,7 +61,7 @@ float citySun(vec3 p,float rnd){ float v=0.; for(int i=0;i<4;i++){ vec3 o=(h31(f
 export const FEATHER_FS = FEATHER + BIRDLIGHT + /* glsl */`
 uniform sampler2DArray uFeath; uniform float uTuckF,uFill,uGlow,uBack; flat in vec4 fA,fB,fC,fD; in vec3 vP,vN,vT,vS; in vec2 vX;
 void main(){
-  int L=int(fA.x+.5),K=int(fA.y+.5); float px=ign(gl_FragCoord.xy+5.588238*uFrame); vec4 tx=texture(uFeath,vec3(vX.x*.5+.5,vX.y,fA.x)); if(K==1||K==5)tx.a=max(tx.a,step(.03,vX.y))*smoothstep(.0,K==1?.42:.30,tx.b); /* down has no edge */ else if(fract(fA.z*5.3)>.14)tx.a=max(tx.a,smoothstep(.03,.07,tx.b)*step(.03,vX.y)); if(tx.a<=max(fract(px+fA.z*.618),.06))discard;
+  int L=int(fA.x+.5),K=int(fA.y+.5); float px=ign(gl_FragCoord.xy+5.588238*uFrame); vec4 tx=texture(uFeath,vec3(vX.x*.5+.5,vX.y,fA.x)); if(K==1||K==5)tx.a=max(tx.a,step(.03,vX.y))*smoothstep(.0,K==1?.55:.34,tx.b); /* down has no edge */ else if(fract(fA.z*5.3)>.14)tx.a=max(tx.a,smoothstep(.03,.07,tx.b)*step(.03,vX.y)); if(tx.a<=max(fract(px+fA.z*.618),.06))discard;
   float dx,D,y0; fcoord(L,vX,dx,D,y0); vec3 v=normalize(uCam-vP); vec3 T=normalize(vT),N=normalize(vN); vec3 B=normalize(cross(N,T))*fA.w; float back=dot(N,v)<0.?1.:0.; float ds=length(uCam-vP);
   float y=vX.y,ed=tx.b,seed=fA.z; vec3 cA=fB.rgb,cB=fC.rgb; float tb=.6; if(K==5)cA=mix(cA,cB,smoothstep(.62,.94,y+.10*(tx.r-.5))); /* head feathers change colour along their length: the edges of the pattern dissolve */ float wht=K==1||K==6?1.:K==5?smoothstep(.08,.30,lum(cA)):0.;
   if(uBack>.001&&wht<1.){ float pale=smoothstep(.055,.15,lum(cA)); cA=mix(cA,mix(vec3(lum(cA)),cA,.50)*mix(1.85,1.12,pale)+vec3(.0032,.0036,.0043),uBack*(1.-wht)); if(K!=2)cB=mix(cB,mix(vec3(lum(cB)),cB,.5)*1.35+(K==4?vec3(.021,.022,.024):vec3(.001)),uBack); } /* slate back at its real brightness; the shot plays it darker */ float mark=fC.w,nb=fB.w; vec3 alb=cA; float fw=max(fwidth(y0)*1.2,.012); float yt=mix(y,y0,.30); float shw=(K>=2&&K<=4)?1.:.45; float shaft=smoothstep((.055*(1.1-.8*y)+.010)*shw,.018*(1.1-.8*y)*shw,abs(dx)); float wob=(vn1(D*4.+seed*31.)-.5)*.05;
@@ -80,10 +80,10 @@ void main(){
   else { float b=(mix(y,y0,.15)+wob*.7)*nb+.2; float f=abs(fract(b)-.5)*2.; float bar=smoothstep(.40,.58,f)*step(y0,.94); alb=mix(cA,cB,bar*mark*.85); }
   alb*=mix(.78,1.20,tx.r); if(K>=2&&K<=4)alb=mix(alb,back>.5?vec3(.30,.26,.21):vec3(.022,.018,.016),shaft*.85);else alb=mix(alb,alb*.45,shaft*.5);
   // relief: barb corduroy, raised shaft, and the mean plumage surface so the coat reads as one soft layer
-  float det=smoothstep(2.6,.5,ds); vec3 n=N; float soft=K==5?.5:K==0?.55:(K==1||K==6)?.35:.15; n=normalize(mix(N,normalize(vS),soft)); float ribs=(tx.g-.5)*.32*det; n=normalize(n+T*ribs+B*(dx<0.?-1.:1.)*(1.-smoothstep(.0,.10,abs(dx)))*((K>=2&&K<=4)?.25:.10)*det); if(back>.5)n=-n; vec3 ng=back>.5?-N:N;
+  float det=smoothstep(2.6,.5,ds); vec3 n=N; float soft=K==5?.5:K<2||K==6?.55:.15; n=normalize(mix(N,normalize(vS),soft)); float ribs=(tx.g-.5)*.32*det; n=normalize(n+T*ribs+B*(dx<0.?-1.:1.)*(1.-smoothstep(.0,.10,abs(dx)))*((K>=2&&K<=4)?.25:.10)*det); if(back>.5)n=-n; vec3 ng=back>.5?-N:N;
   if(dot(n,v)<.02)n=normalize(n+v*(.03-dot(n,v)));
   // occlusion where the feathers ahead lie over this one, plus a little at the lateral overlaps
-  float lo=fD.z; float ao=K==1||K==5?mix(.42,1.,smoothstep(lo-.20,lo+.15,y)):mix(.38,1.,smoothstep(lo-.32,lo+.16,y)); if(K>=2&&K<=4)ao=mix(.55,1.,smoothstep(.05,.4,y))*mix(1.,.72,smoothstep(.45,1.,D)*(dx>0.?1.:0.)*(1.-back)); ao*=mix(.86,1.,smoothstep(1.,.6,D));
+  float lo=fD.z; float ao=K==1||K==5?mix(mix(.42,.60,wht),1.,smoothstep(lo-.22,lo+.13,y)):mix(.38,1.,smoothstep(lo-.32,lo+.16,y)); if(K>=2&&K<=4)ao=mix(.55,1.,smoothstep(.05,.4,y))*mix(1.,.72,smoothstep(.45,1.,D)*(dx>0.?1.:0.)*(1.-back)); ao*=mix(.86,1.,smoothstep(1.,.6,D));
   // structural blue: slate keeps its hue under an orange sun
   vec3 sunC=uSunCol*mix(mix(vec3(.78,1.12,3.0),vec3(.90,1.05,1.9),uBack),vec3(.95,1.03,1.25),K==2&&back>.5?1.:wht); float rnd=fract(px+fA.z*.37); float cs=citySun(vP,rnd),sv=cs>0.?cs*selfVis(vP,ng,rnd,0.):0.; float nl=dot(n,uSunDir); vec3 irr=ambient(vP,n)*uFill; irr=mix(irr,lum(irr)*mix(mix(vec3(.80,1.,1.32),vec3(.94,1.,1.12),uBack),vec3(.98,1.,1.10),uGlow),.72*(1.-wht)); irr*=mix(vec3(1.),vec3(1.06,1.,.90),wht*uBack); irr+=lum(irr)*vec3(1.55,.84,.46)*mix(2.6,.9,wht)*(1.-cs); /* crossing a tower's shadow: bounce from the sunlit facades around, which the coarse volume misses */ irr+=streetGlow(vP,n)*uGlow;
   float wrap=.22; vec3 dif=alb/PI*(irr*ao+sunC*sat((nl+wrap)/(1.+wrap))*sat((dot(ng,uSunDir)+.3)/.35)*sv*mix(ao,1.,.45));
@@ -93,8 +93,9 @@ void main(){
   // keratin sheen along the barbs and a downy rim that lights up against the sun
   float nv=max(dot(n,v),.0); float rough=(K>=2&&K<=4)?.50:.66; float gl=K==5?.03:K==1||K==6?.15:(K>=2&&K<=4)?.055:.05; vec3 sp=min(sunSpec(n,v,vec3(.04),rough,nl),vec3(1.2,.9,.6))*sv*gl*ao; vec3 eb=envBRDF(vec3(.04),rough,max(nv,.05)); sp+=ambient(vP,normalize(reflect(-v,n)+n*.6))/PI*eb*ao*(K==5?.08:K==1||K==6?.6:.11);
   float rim=pow(1.-nv,3.2); sp+=(alb*.8+(K==5?.035:.055))*uSunCol*rim*(.02+.75*pow(mu,3.))*max(cs*mix(.25,1.,sv),.22*uGlow)*ao*.35; sp+=(alb*.6+.006)*irr/PI*rim*.6*ao;
+  if(K<2||K>4){ /* against the sun every body feather ends in a fringe of lit down */ float hz=pow(1.-nv,1.8)*(.25+.75*smoothstep(.55,.05,ed)); sp+=(alb*.75+.05)*vec3(1.,.93,.80)*uSunCol*hz*pow(mu,2.5)*max(tv,sv)*.55*uBack; }
   if(uBack>.001){ /* the live bird is seen from behind for hours, against the sun or a dark wall: it must keep its shape. 0 in the shot */
-    float fl=(K>=2&&K<=4)?1.:0., up=.5+.5*n.y; vec3 sk=sky(normalize(n+vec3(0.,.55,0.)),7.)*vec3(.86,.97,1.08);
+    float fl=(K>=2&&K<=4)?1.:0., up=.5+.5*n.y; vec3 sk=sky(normalize(n+vec3(0.,.55,0.)),7.); sk=mix(vec3(lum(sk)),sk,.30);
     dif+=alb*sk*(.10+.42*up*up)*mix(ao,1.,.25)*uBack; /* the strip of open sky between the roofs, still there when the wing stands on edge */
     vec3 rd=reflect(-v,n); sp+=sky(normalize(rd+vec3(0.,.35,0.)),6.)*pow(1.-nv,3.)*.055*ao*uBack; /* sheen of the sky at grazing angles draws the outline */
     float open=smoothstep(.34,.72,y)*(1.-.8*uTuckF), bk=pow(mu,2.5)*max(cs,.25*uGlow), lit=max(max(sv,tv),.35*uGlow), fr=smoothstep(.16,.02,ed)*(1.-shaft)*smoothstep(.50,.98,y);
@@ -122,12 +123,12 @@ in vec3 vP,vN,vC,vL; flat in float vM;
 void main(){ vec3 n=normalize(vN),v=normalize(uCam-vP); int M=int(vM+.5); vec3 alb=vC; float rough=.8,f0=.04,ao=1.; float px=ign(gl_FragCoord.xy+5.588238*uFrame);
   if(M==0){alb*=.55;ao=.55;} else if(M==1){ rough=.42; f0=.045; alb*=.80+.4*vn3(vL*vec3(7.,7.,2.)); } 
   else if(M==2){ // scutes and pebbled skin
-    float s=vn3(vL*14.),q=abs(fract(vL.y*3.6+vL.z*2.2+.3*s)-.5)*2.; alb*=mix(.72,1.08,smoothstep(.05,.3,q))*(.88+.24*s); n=normalize(n+(h33(floor(vL*9.))-.5)*.14); rough=.42; }
+    if(vL.z<-12.){ alb*=.86+.28*vn3(vL*vec3(16.,16.,7.)); rough=.46; } /* cere and lids: smooth, waxy */ else { float s=vn3(vL*14.),q=abs(fract(vL.y*3.6+vL.z*2.2+.3*s)-.5)*2.; alb*=mix(.72,1.08,smoothstep(.05,.3,q))*(.88+.24*s); n=normalize(n+(h33(floor(vL*9.))-.5)*.14); rough=.42; } }
   else if(M==3){ rough=.22; f0=.05; } else if(M==4){ rough=.05; f0=.045; }
   if(dot(n,v)<.02)n=normalize(n+v*(.03-dot(n,v))); float cs=citySun(vP,px),sv=cs*selfVis(vP,n,px,0.); float nl=dot(n,uSunDir),nv=max(dot(n,v),.03); vec3 irr=ambient(vP,n); if(M==2)irr=mix(irr,lum(irr)*vec3(1.12,1.,.80),.7); /* yellow skin stays yellow under a blue sky */
   vec3 c=alb/PI*(irr*ao+uSunCol*sat((nl+(M==2?.18:.0))/(M==2?1.18:1.))*sv); if(M==2)c+=alb*vec3(1.,.5,.2)*uSunCol*.05*sat(-nl)*cs; c+=sunSpec(n,v,vec3(f0),rough,nl)*(M==4?cs:sv); vec3 r=reflect(-v,n),eb=envBRDF(vec3(f0),rough,nv); vec3 env; float ht;
   if(M==4||M==3||M==1){ env=traceRefl(vP+r*.3,r,r,rough,.01,ht); if(M==4){ /* wet and almost black: only what is bright shows in it, and there is always one catch light, high and towards the sun */
-      float l=lum(env); env=mix(env,vec3(l),.4)*smoothstep(.10,1.6,l); env=min(env,vec3(3.)); vec3 kd=normalize(vec3(uSunDir.x,0.,uSunDir.z)*.55+vec3(0.,.62,0.)+v*.75),h=normalize(kd+v); c+=mix(vec3(lum(sky(kd,5.))),uSunCol*.5,.35*cs)*.16*smoothstep(.978,.990,dot(n,h)); }
+      float l=lum(env); env=mix(env,vec3(l),.5)*smoothstep(.15,2.2,l); env=min(env,vec3(1.6)); eb=min(eb,vec3(.07)); vec3 kd=normalize(vec3(uSunDir.x,0.,uSunDir.z)*.55+vec3(0.,.62,0.)+v*.75),h=normalize(kd+v); c+=mix(vec3(lum(sky(kd,5.))),uSunCol*.5,.35*cs)*.16*smoothstep(.978,.990,dot(n,h)); }
     else env=min(mix(env,ambient(vP,n)/PI,.35),vec3(3.)); } else env=ambient(vP,normalize(mix(r,n,rough)))/PI; c+=env*eb*(M==0?0.:M==4?.8:M==1?.7:1.);
   emitG(c,n,.7,0.,vec3(0),1.); }`;
 export const SHADOW_FS = /* glsl */`out vec4 o; void main(){o=vec4(1);}`;
