@@ -9,7 +9,7 @@ export const ACCENT = /* glsl */`vec3 accent(vec2 k){ float r=h11(k.x*3.7+k.y*97
 const SOLID_VS = /* glsl */`
 in vec4 aM; in vec3 color;
 #ifdef USE_INSTANCING
-in vec4 aI; in vec4 aT; in vec4 aO; // aO: offset in metres added after scaling (.w: 1 none, 2+k part k of a shell, -1 bay of a facade)
+in vec4 aI; in vec4 aT; in vec4 aO; // aO.w: 1 nothing special, -1 bay of a facade (rib spacing, -, rib height), 2 trim stretched along a wall (aO.x: metres added to its length, for the mitre), above 2.5 the same but melting into the wall at aO.w * 100 m
 #endif
 #ifdef MOVING
 uniform mat4 uPrevModel;
@@ -20,9 +20,9 @@ uniform vec3 uSunDir;
 void main(){
   vec4 p=vec4(position,1.); vec3 n=normal; vC=color; vSeed=0.; vM=aM; vSun=1.;
   #ifdef USE_INSTANCING
-  p=instanceMatrix*p; mat3 im=mat3(instanceMatrix); n=im*(n/vec3(dot(im[0],im[0]),dot(im[1],im[1]),dot(im[2],im[2]))); vSeed=aI.z;
+  mat3 im=mat3(instanceMatrix); if(aO.w>1.5){ float k=aO.w>2.5?1.-smoothstep(.72,.97,distance(instanceMatrix[3].xyz,uCam)/(aO.w*100.)):1.; p.z*=k; p.x+=aO.x*k/length(im[0]); }
+  p=instanceMatrix*p; n=im*(n/vec3(dot(im[0],im[0]),dot(im[1],im[1]),dot(im[2],im[2]))); vSeed=aI.z;
   if(aM.x<-1.5){ vM.x=aI.x; vC*=mix(vec3(1),aT.rgb,aI.y); } else if(color.r<0.)vC=color.g*accent(aI.xz); else vC*=aT.rgb; if(aM.x>-1.5&&aM.x<-.5)vM.x=-aT.w; /* -1: masonry of the building, -2: its trim */
-  if(aO.w>1.5){ if(mod(floor(aI.w/exp2(aO.w-2.)),2.)<.5)p=vec4(instanceMatrix[3].xyz,1.); else p.xyz+=aO.xyz; }
   /* a rib is lit from the side only where it stands clear of the shadow of the one before it. The main street has that in its shadow map (aI.w > 0) */
   if(aO.w<-.5&&aI.w<0.&&abs(normal.x)>.5){ vec3 T=normalize(im[0]),N=normalize(im[2]); vSun=(position.z-aO.z+.045+aO.x*max(dot(uSunDir,N),0.)/max(abs(dot(uSunDir,T)),.02))/.05; }
   #endif
@@ -37,6 +37,8 @@ void main(){
 }`;
 // shared by every solid surface. weather: soot under ledges, run-off streaks, broad tonal drift. roofTop: sheets, patches and standing water where the noise dips
 export const WEATHER = /* glsl */`
+/* light that skims along a wall only reaches the tips of its texture: a bumpy surface cannot catch much more sun than the flat one would */
+float graze(vec3 ng,vec3 n){ return sat((max(dot(ng,uSunDir),0.)*5.+.002)/max(dot(n,uSunDir),1e-3)); }
 void weather(vec2 uvm,float py,float seed,inout vec3 alb,inout float r){ float s=vn2(vec2(uvm.x*1.7,py*.035))*.55+vn2(vec2(uvm.x*6.3,py*.12+3.))*.45; float st=smoothstep(.48,.82,s);
     float drift=vn2(uvm*vec2(.09,.05)+seed*13.); alb*=mix(1.,.52,st*.75)*mix(.80,1.14,drift); r*=mix(1.,.62,st*.8);
     alb*=mix(vec3(1),vec3(.93,.96,1.02),st); }
@@ -73,7 +75,7 @@ void main(){
   if(an.y<.7)weather(uvm,vP.y,vSeed,alb,r); else if(layer==5.||layer==11.||layer==3.)roofTop(vP,layer,alb,r,nxy,ao);
   vec3 n=bumpN(ng,vP,uvm,nxy);
   float d=distance(vP,uCam); r=clamp(sqrt(r*r+min(.18,d*.0006)*.4),.04,1.);
-  vec3 fb;float F; gSun=vSun; vec3 c=shadeSolid(vP,ng,n,alb,r,metal,ao,ign(gl_FragCoord.xy+5.588*uFrame),fb,F);
+  vec3 fb;float F; gSun=sat(vSun)*graze(ng,n); vec3 c=shadeSolid(vP,ng,n,alb,r,metal,ao,ign(gl_FragCoord.xy+5.588*uFrame),fb,F);
   c+=alb*uEmis; emitG(c,n,r,F,fb,0.);
 }`;
 export const solidMat = (o = {}) => mat(SOLID_VS, SOLID_FS, { name: 'solid', defines: Object.assign({ TRACE: 1 }, o.moving ? { MOVING: 1 } : {}), side: o.side ?? THREE.FrontSide, uniforms: Object.assign({ uEmis: { value: o.emis || 0 } }, o.moving ? { uPrevModel: { value: new THREE.Matrix4() } } : {}) });
@@ -239,8 +241,8 @@ in vec3 vP; void main(){ vec3 rd=normalize(vP-uCam); float nv=max(-rd.y,.004); f
 
 // ------------------------------------------------------------------ depth only (sun shadow map)
 export const depthMat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, side: THREE.DoubleSide, colorWrite: false,
-  vertexShader: `uniform mat4 uLVP; in vec4 aO,aI; void main(){vec4 p=vec4(position,1.);
+  vertexShader: `uniform mat4 uLVP; void main(){vec4 p=vec4(position,1.);
   #ifdef USE_INSTANCING
-  p=instanceMatrix*p; if(aO.w>1.5){ if(mod(floor(aI.w/exp2(aO.w-2.)),2.)<.5)p=vec4(instanceMatrix[3].xyz,1.); else p.xyz+=aO.xyz; }
+  p=instanceMatrix*p;
   #endif
   gl_Position=uLVP*modelMatrix*p;}`, fragmentShader: `precision highp float; out vec4 o; void main(){o=vec4(1);}`, uniforms: { uLVP: { value: new THREE.Matrix4() } } });

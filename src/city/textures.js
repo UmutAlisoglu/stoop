@@ -107,6 +107,12 @@ void sampleSurf(float layer,vec2 m,out vec3 alb,out float h,out vec2 nxy,out flo
   vec2 u2=u*.217+vec2(.37,.11); vec4 a2=texture(uTexA,vec3(u2,layer));
   alb=a.rgb*a.rgb; float l2=lum(a2.rgb*a2.rgb); float avg=lum(textureLod(uTexA,vec3(.5,.5,layer),9.).rgb); alb*=mix(1.,clamp(l2/max(avg*avg,1e-3),.5,1.6),.45);
   h=a.a; nxy=b.xy*2.-1.; r=b.z; ao=b.w; }
+/* the same with gradients in metres given by the caller, for ray-marched walls whose positions jump from pixel to pixel */
+void sampleSurfG(float layer,vec2 m,vec2 gx,vec2 gy,out vec3 alb,out float h,out vec2 nxy,out float r,out float ao){
+  int li=int(layer+.01); float s=1./TILE[li]; vec2 u=m*s; gx*=s; gy*=s; vec4 a=textureGrad(uTexA,vec3(u,layer),gx,gy),b=textureGrad(uTexB,vec3(u,layer),gx,gy);
+  vec2 u2=u*.217+vec2(.37,.11); vec4 a2=textureGrad(uTexA,vec3(u2,layer),gx*.217,gy*.217);
+  alb=a.rgb*a.rgb; float l2=lum(a2.rgb*a2.rgb); float avg=lum(textureLod(uTexA,vec3(.5,.5,layer),9.).rgb); alb*=mix(1.,clamp(l2/max(avg*avg,1e-3),.5,1.6),.45);
+  h=a.a; nxy=b.xy*2.-1.; r=b.z; ao=b.w; }
 vec3 bumpN(vec3 n,vec3 p,vec2 uv,vec2 nxy){vec3 q1=dFdx(p),q2=dFdy(p);vec2 s1=dFdx(uv),s2=dFdy(uv);vec3 r1=cross(q2,n),r2=cross(n,q1);vec3 T=r1*s1.x+r2*s2.x,B=r1*s1.y+r2*s2.y;float d=max(dot(T,T),dot(B,B));if(d<1e-20)return n;float s=inversesqrt(d);
   return normalize(n*sqrt(max(.05,1.-dot(nxy,nxy)))+(T*nxy.x+B*nxy.y)*s);}
 `;
