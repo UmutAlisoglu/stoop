@@ -2,10 +2,7 @@ import * as THREE from 'three';
 import { U } from '../engine/core.js';
 import { GB } from '../city/geo.js';
 
-// sun visibility for thin things: 16 texels of the static map, bilinearly weighted, so lit edges never break into texel-sized squares
-export const SUNSOFT = /* glsl */`
-float sunSoft(vec3 p){ vec3 s=(uShadowMat*vec4(p,1.)).xyz; if(any(lessThan(s,vec3(.002)))||any(greaterThan(s,vec3(.998))))return 1.; vec2 q=s.xy*vec2(textureSize(uShadowMap,0))-.5,f=fract(q); ivec2 b=ivec2(floor(q)); float z=s.z-uShadowInfo.z,v=0.; for(int y=-1;y<3;y++)for(int x=-1;x<3;x++){ float w=(x==-1?1.-f.x:x==2?f.x:1.)*(y==-1?1.-f.y:y==2?f.y:1.); v+=w*step(z,texelFetch(uShadowMap,b+ivec2(x,y),0).r); } return v/9.; }
-`;
+export const SUNSOFT = ''; // sunSoft(p), sun visibility for thin things, is part of the light library now (engine/shadow.js)
 export const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 export const mix = (a, b, t) => a + (b - a) * t;
 
