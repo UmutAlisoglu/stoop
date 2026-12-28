@@ -43,7 +43,7 @@ void main(){
       float nb=max(1.,floor(width/W+.5)),sx=width/(nb*W),f0=0.,sy=1.,ys=0.; if(base)sy=vI.w/H; else { float tot=vB.y-vA.y-vI.w,step_=H*24.,m=max(0.,floor(tot/step_-1.4)+1.),s=min(m,floor((y-vI.w)/step_)); ys=vI.w+s*step_; float len=s<m?step_:tot-m*step_; sy=len/(max(1.,floor(len/H+.5))*H); f0=floor((yb+ys)/H+.5); }
       vec2 S=vec2(sx,sy),p0=vec2(u,y-ys)/S,WH=vec2(W,H); vec2 bf=floor(p0/WH); vec3 bc=vP+T*((bf.x+.5)*W*sx-u)+vec3(0.,(bf.y+.5)*H*sy+ys-y,0.); /* centre of this bay */
       { float jit=h12(bf+floor(vI.x*991.)+(base?17.:0.)),lim=(base?uKit.y:uKit.x)*(.86+.12*jit); if(distance(bc,uCam)<lim)discard; }
-      vec3 d=vec3(dot(rd,T)/sx,rd.y/sy,dot(rd,N)); float dz=min(d.z,-1e-3); vec2 fx=gx/S/WH,fy=gy/S/WH,fw=abs(fx)+abs(fy); float fm=max(fw.x,fw.y),slope=max(abs(d.x),abs(d.y))/-dz,flat_=max(max(smoothstep(.22,.75,fm),smoothstep(.35,1.,slope*(K1.y-K1.x)/W)),uKit.w),t=0.,z=0.,sideShare=0.; vec3 hn=N; bool side=false,rib=false; float sgn=d.x>0.?1.:-1.;
+      vec3 d=vec3(dot(rd,T)/sx,rd.y/sy,dot(rd,N)); float dz=min(d.z,-1e-3); vec2 fx=gx/S/WH,fy=gy/S/WH,fw=abs(fx)+abs(fy); float fm=max(fw.x*(K2.x>0.?max(1.,W/K2.z):1.),fw.y),slope=max(abs(d.x),abs(d.y))/-dz,flat_=max(max(smoothstep(.22,.75,fm),smoothstep(.35,1.,slope*(K1.y-K1.x)/W)),uKit.w),t=0.,z=0.,sideShare=0.; vec3 hn=N; bool side=false,rib=false; float sgn=d.x>0.?1.:-1.;
       vec2 p=p0;
       if(rn2>flat_){
         /* nearest rib crossed by the ray, exactly */

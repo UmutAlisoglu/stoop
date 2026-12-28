@@ -40,7 +40,7 @@ export class Builder {
   constructor(stream, solids, crowns) { this.s = stream; this.solids = solids; this.crowns = crowns; this.count = 0; }
   // one tier: drawn, streamed and collided with
   tier(b, x0, x1, y0, y1, z0, z1, o) { const t = this.s.tier({ x0, x1, y0, y1, z0, z1, seed: o.seed, layer: o.layer, tint: o.tint, glass: o.glass ? 1 : 0, sides: o.sides, base: o.base || [-1, -1, -1, -1], gh: o.gh || 0, roof: o.roof ?? 1, rear: o.rear, par: o.par || null }); this.solids.push({ min: [x0, y0, z0], max: [x1, y1, z1], style: o.glass ? 0 : 1, seed: o.seed, rim: o.par ? RIMS[o.par] : 0 }); b.fit({ x0, x1, y0, y1: y1 + 8, z0, z1 }); return t; }
-  block(i, j) { const lots = lotsOf(i, j), B = blockRect(i, j), b = this.s.block((B.x0 + B.x1) / 2, (B.z0 + B.z1) / 2); if (!lots.length) return; const made = lots.map((l) => this.house(b, l, lots, B, i, j)); b.make = (q) => { for (const m of made) this.dress(q, m); }; }
+  block(i, j) { const lots = lotsOf(i, j), B = blockRect(i, j), b = this.s.block((B.x0 + B.x1) / 2, (B.z0 + B.z1) / 2); if (!lots.length) return; const made = lots.map((l) => this.house(b, l, lots, B, i, j)); b.jobs = made; b.make = (q, m) => this.dress(q, m); }
 
   // a building with its own plan (landmarks.js), dressed like the others
   landmark(b, l) { const s = this, m = { l, st: l.style, glass: false, P: null, face: [2, 2, 2, 2], nh: [0, 0, 0, 0], T: [], roof: 4, tower: true, R: Math.floor(l.seed * 1e9), front: ID[l.style], landmark: 1 }; this.count++;

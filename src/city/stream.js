@@ -28,13 +28,13 @@ const dBox = (b, x, y, z) => Math.hypot(Math.max(b.x0 - x, x - b.x1, 0), Math.ma
 // camera frustum against a box, widened by a few degrees because the result is used for some frames
 function seen(b, d) { const F = Q.F, m = 2.5 + d * .07; for (let i = 0; i < 20; i += 4) if (F[i] * (F[i] > 0 ? b.x1 : b.x0) + F[i + 1] * (F[i + 1] > 0 ? b.y1 : b.y0) + F[i + 2] * (F[i + 2] > 0 ? b.z1 : b.z0) + F[i + 3] < -m) return false; return true; }
 
-export class Block { constructor(i, j) { this.i = i; this.j = j; this.x0 = this.y0 = this.z0 = 1e9; this.x1 = this.y1 = this.z1 = -1e9; this.tiers = []; this.lists = new Map(); /* placed for good */ this.temp = null; /* being made by make() */ this.make = null; this.ready = false; this.d = 0; }
+export class Block { constructor(i, j) { this.i = i; this.j = j; this.x0 = this.y0 = this.z0 = 1e9; this.x1 = this.y1 = this.z1 = -1e9; this.tiers = []; this.lists = new Map(); /* placed for good */ this.temp = null; /* being made by make() */ this.make = null; this.jobs = []; this.k = 0; this.ready = false; this.d = 1e9; }
   fit(b) { this.x0 = Math.min(this.x0, b.x0); this.x1 = Math.max(this.x1, b.x1); this.y0 = Math.min(this.y0, b.y0); this.y1 = Math.max(this.y1, b.y1); this.z0 = Math.min(this.z0, b.z0); this.z1 = Math.max(this.z1, b.z1); }
   put(kind, M, a, t) { const m = this.temp || this.lists; let l = m.get(kind); if (!l) m.set(kind, l = new Inst()); l.add(M, a, t); return this; } }
 
 export class CityStream {
   constructor(group) {
-    this.group = group; this.solid = solidMat(); this.glass = glassMat(); this.facade = facadeMat(); this.core = coreMat(); this.blocks = new Map(); this.kinds = new Map(); this.tops = new Map(); this.tiers = []; this.max = 240; this.R = 240; this.RG = 390; this.force = -1; /* set by tests: fixed range */ this.budget = 1.05e6; this.stat = { bays: 0, near: 0, trim: 0, blocks: 0, ms: 0, max: 0 };
+    this.group = group; this.solid = solidMat(); this.glass = glassMat(); this.facade = facadeMat(); this.core = coreMat(); this.blocks = new Map(); this.kinds = new Map(); this.tops = new Map(); this.nReady = 0; this.tiers = []; this.max = 240; this.R = 240; this.RG = 390; this.force = -1; /* set by tests: fixed range */ this.budget = .95e6; this.stat = { bays: 0, near: 0, trim: 0, blocks: 0, ms: 0, max: 0 };
     this.kit = kitModules(); this.pools = this.kit.map((k) => { const p = new Pool('bay-' + k.name, k.pg ? [k.geo, k.pg] : [k.geo], [this.solid, this.glass], 512); p.meshes.forEach((m, i) => { m.renderOrder = i ? .5 : -1; group.add(m); }); return p; });
     this.free = []; this.near = []; this.nearN = 0; this.at = new THREE.Vector3(1e9, 0, 0); this.dir = new THREE.Vector3(); this.far = new THREE.Vector3(1e9, 0, 0); this.fdir = new THREE.Vector3(); this.list = new THREE.Vector3(1e9, 0, 0); this.casters = []; this.vis = []; this.want = []; KU.uKit.value.set(0, 0, 420, 0);
   }
@@ -46,13 +46,13 @@ export class CityStream {
   sky(name, M, a, t) { let l = this.tops.get(name); if (!l) this.tops.set(name, l = new Inst()); l.add(M, a, t); }
   tier(t) { const b = this.block((t.x0 + t.x1) / 2, (t.z0 + t.z1) / 2); t.chunks = null; b.tiers.push(t); b.fit(t); this.tiers.push(t); return t; }
 
-  // ---------------------------------------------------------------- flat walls: one box per tier, grouped 5 x 5 blocks
+  // ---------------------------------------------------------------- flat walls: one box per tier, grouped 9 x 8 blocks
   build(shapes) {
     for (const [n, l] of this.tops) shapes[n].forEach((g, i) => { const m = l.mesh(g, i ? this.glass : this.solid, (i ? 'glass-' : '') + n); m.renderOrder = i ? .5 : -1; this.group.add(m); });
-    const groups = new Map(); for (const t of this.tiers) { const k = Math.floor((t.x0 + t.x1) / 2 / (COL * 5)) * 1000 + Math.floor((t.z0 + t.z1) / 2 / (BLOCK * 5)); let g = groups.get(k); if (!g) groups.set(k, g = []); g.push(t); }
-    const cube = new THREE.BoxGeometry(1, 1, 1); this.walls = []; const m4 = new THREE.Matrix4();
-    for (const G of groups.values()) { const n = G.length, geo = cube.clone(), at = (k) => new Float32Array(n * k), aI = at(4), aT = at(4), aS = at(4), aG = at(4), aR = at(4), box = { x0: 1e9, y0: 0, z0: 1e9, x1: -1e9, y1: 0, z1: -1e9 }, big = new THREE.InstancedMesh(geo, this.facade, n), core = new THREE.InstancedMesh(cube, this.core, n);
-      G.sort((a, b) => b.y1 - a.y1).forEach((t, i) => { const w = t.x1 - t.x0, h = t.y1 - t.y0, d = t.z1 - t.z0, x = (t.x0 + t.x1) / 2, y = (t.y0 + t.y1) / 2, z = (t.z0 + t.z1) / 2; big.setMatrixAt(i, m4.makeScale(w, h, d).setPosition(x, y, z)); core.setMatrixAt(i, m4.makeScale(Math.max(w - 1.1, w * .3), Math.max(h - .6, h * .3), Math.max(d - 1.1, d * .3)).setPosition(x, y - Math.min(.3, h * .35), z));
+    const groups = new Map(); for (const t of this.tiers) { const k = Math.floor((t.x0 + t.x1) / 2 / (COL * 9)) * 1000 + Math.floor((t.z0 + t.z1) / 2 / (BLOCK * 8)); let g = groups.get(k); if (!g) groups.set(k, g = []); g.push(t); }
+    const cube = new THREE.BoxGeometry(1, 1, 1); cube.setIndex([...cube.index.array].filter((_, i) => i < 18 || i > 23)); /* nobody sees the underside */ this.walls = []; const m4 = new THREE.Matrix4();
+    for (const G of groups.values()) { const n = G.length, geo = cube.clone(), at = (k) => new Float32Array(n * k), aI = at(4), aT = at(4), aS = at(4), aG = at(4), aR = at(4), box = { x0: 1e9, y0: 0, z0: 1e9, x1: -1e9, y1: 0, z1: -1e9 }, big = new THREE.InstancedMesh(geo, this.facade, n), solidN = G.filter((t) => t.y1 - t.y0 > 5.5).length, core = new THREE.InstancedMesh(cube, this.core, Math.max(solidN, 1)); let nc = 0;
+      G.sort((a, b) => b.y1 - a.y1).forEach((t, i) => { const w = t.x1 - t.x0, h = t.y1 - t.y0, d = t.z1 - t.z0, x = (t.x0 + t.x1) / 2, y = (t.y0 + t.y1) / 2, z = (t.z0 + t.z1) / 2; big.setMatrixAt(i, m4.makeScale(w, h, d).setPosition(x, y, z)); if (h > 5.5) core.setMatrixAt(nc++, m4.makeScale(Math.max(w - 1.1, w * .3), Math.max(h - .6, h * .3), Math.max(d - 1.1, d * .3)).setPosition(x, y - Math.min(.3, h * .35), z));
         aI.set([t.seed, t.layer, t.roof, t.gh], i * 4); aT.set([...t.tint, t.glass], i * 4); aS.set(t.sides, i * 4); aG.set(t.base, i * 4); aR.set(t.rear, i * 4); box.x0 = Math.min(box.x0, t.x0); box.x1 = Math.max(box.x1, t.x1); box.z0 = Math.min(box.z0, t.z0); box.z1 = Math.max(box.z1, t.z1); box.y1 = Math.max(box.y1, t.y1); });
       for (const [k, v] of Object.entries({ aI, aT, aS, aG, aR })) geo.setAttribute(k, new THREE.InstancedBufferAttribute(v, 4));
       big.computeBoundingSphere(); core.computeBoundingSphere(); big.name = 'walls'; core.name = 'core'; big.userData.noShadow = true; core.renderOrder = -3; big.renderOrder = 1; this.group.add(core, big); this.walls.push({ big, core, box }); }
@@ -73,22 +73,24 @@ export class CityStream {
 
   // ---------------------------------------------------------------- trim and roof furniture, block by block
   trim(p) { const { x, y, z } = p; for (const k of this.kinds.values()) { k.a.n = 0; if (k.b) k.b.n = 0; } let nb = 0; const V = this.vis; let n = 0; for (const b of this.blocks.values()) { b.d = dBox(b, x, y, z); if (b.d < this.reach && seen(b, b.d)) V[n++] = b; } 
-    for (let i = 0; i < n; i++) { const b = V[i]; if (!b.ready) this.finish(b); nb++; for (const [name, l] of b.packed) { const k = this.kinds.get(name); if (b.d < k.near) k.a.push(l.m, l.a, l.t, l.n); else if (k.b && b.d < k.far) k.b.push(l.m, l.a, l.t, l.n); } }
+    for (let i = 0; i < n; i++) { const b = V[i]; if (!b.ready) { if (b.d > 420 && !this.cut) continue; this.finish(b); } nb++; for (const [name, l] of b.packed) { const k = this.kinds.get(name); if (b.d < k.near) k.a.push(l.m, l.a, l.t, l.n); else if (k.b && b.d < k.far) k.b.push(l.m, l.a, l.t, l.n); } }
     let tris = 0; for (const k of this.kinds.values()) { tris += k.a.end(); if (k.b) tris += k.b.end(); } this.stat.trim = tris; this.stat.blocks = nb; }
-  finish(b) { b.temp = new Map(); if (b.make) b.make(b); b.packed = []; for (const q of [b.lists, b.temp]) for (const [name, l] of q) b.packed.push([name, { m: new Float32Array(l.m), a: new Float32Array(l.a), t: new Float32Array(l.t), n: l.n }]); b.temp = null; b.ready = true; }
-  drop(b) { b.packed = null; b.ready = false; }
+  // dresses the houses of a block, one after the other until the time is up. True when the block is complete
+  finish(b, ms = 1e9) { const t0 = performance.now(); if (!b.temp) { b.temp = new Map(); b.k = 0; } while (b.k < b.jobs.length) { b.make(b, b.jobs[b.k++]); if (performance.now() - t0 > ms) return false; } b.packed = []; for (const q of [b.lists, b.temp]) for (const [name, l] of q) b.packed.push([name, { m: new Float32Array(l.m), a: new Float32Array(l.a), t: new Float32Array(l.t), n: l.n }]); b.temp = null; b.ready = true; this.nReady++; return true; }
+  drop(b) { b.packed = null; b.ready = false; this.nReady--; }
 
   // once per rendered sample. Walls sort themselves front to back; real bays and trim are refilled when the camera has moved or turned enough
   update(p, cam) {
     const t0 = performance.now(), e = cam.matrixWorld.elements, dx = -e[8], dy = -e[9], dz = -e[10]; if (this.casters.length) { for (const m of this.casters) { m.visible = false; } this.casters.length = 0; }
-    { const a = cam.projectionMatrix.elements, v = cam.matrixWorldInverse.elements, M = T4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).elements; void a; void v; let o = 0; for (const [r, s] of PL) { let l = 0; for (let i = 0; i < 4; i++) { Q.F[o + i] = M[3 + i * 4] + s * M[r + i * 4]; if (i < 3) l += Q.F[o + i] ** 2; } l = 1 / Math.sqrt(l); for (let i = 0; i < 4; i++) Q.F[o + i] *= l; o += 4; } }
-    const cut = this.at.distanceToSquared(p) > 2500; if (cut || this.list.distanceToSquared(p) > 300) this.relist(p);
-    if (cut || this.at.distanceToSquared(p) > 1.4 || this.dir.x * dx + this.dir.y * dy + this.dir.z * dz < .9994) { for (let k = 0; k < (cut ? 5 : 1); k++) { const tris = this.bays(p), f = Math.sqrt(this.budget / Math.max(tris, 1)), R = this.force >= 0 ? this.force : Math.min(this.max, Math.max(80, this.R * (f < 1 ? Math.max(f, cut ? .6 : .97) : Math.min(f, cut ? 1.3 : 1.01)))); const same = Math.abs(R - this.R) < .5; this.R = R; this.RG = this.force >= 0 ? R : R * 1.62; if (cut) this.relist(p); if (same) break; } if (cut) this.bays(p); this.at.copy(p); this.dir.set(dx, dy, dz); KU.uKit.value.x = this.R; KU.uKit.value.y = this.RG; }
-    else { let n = 0; for (let i = 0; i < this.nearN && n < 24; i++) if (!this.near[i].A) { this.fill(this.near[i]); n++; } }
-    if (cut || this.far.distanceToSquared(p) > 36 || this.fdir.x * dx + this.fdir.y * dy + this.fdir.z * dz < .9985) { this.trim(p); this.far.copy(p); this.fdir.set(dx, dy, dz); for (const w of this.walls) { w.d = dBox(w.box, p.x, p.y, p.z); } this.walls.sort((a, b) => a.d - b.d).forEach((w, i) => { w.big.renderOrder = 1 + i * .01; w.core.renderOrder = -3 + i * .01; }); }
-    else { let best = null, bd = this.reach + 80; for (const b of this.blocks.values()) if (!b.ready && b.d < bd) { bd = b.d; best = b; } if (best) this.finish(best); }
+    { const M = T4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).elements; let o = 0; for (const [r, s] of PL) { let l = 0; for (let i = 0; i < 4; i++) { Q.F[o + i] = M[3 + i * 4] + s * M[r + i * 4]; if (i < 3) l += Q.F[o + i] ** 2; } l = 1 / Math.sqrt(l); for (let i = 0; i < 4; i++) Q.F[o + i] *= l; o += 4; } }
+    const cut = this.cut = this.at.distanceToSquared(p) > 2500; if (cut || this.list.distanceToSquared(p) > 300) this.relist(p);
+    let busy = false; // one job per frame: refill the bays, or refill the trim, or prepare what comes next
+    if (cut || this.at.distanceToSquared(p) > 1.4 || this.dir.x * dx + this.dir.y * dy + this.dir.z * dz < .9988) { busy = true; for (let k = 0; k < (cut ? 5 : 1); k++) { const tris = this.bays(p), f = Math.sqrt(this.budget / Math.max(tris, 1)), R = this.force >= 0 ? this.force : Math.min(this.max, Math.max(80, this.R * (f < 1 ? Math.max(f, cut ? .6 : .97) : Math.min(f, cut ? 1.3 : 1.01)))); const same = Math.abs(R - this.R) < .5; this.R = R; this.RG = this.force >= 0 ? R : R * 1.62; if (cut) this.relist(p); if (same) break; } if (cut) this.bays(p); this.at.copy(p); this.dir.set(dx, dy, dz); KU.uKit.value.x = this.R; KU.uKit.value.y = this.RG; }
+    const tm = this.far.distanceToSquared(p), td = this.fdir.x * dx + this.fdir.y * dy + this.fdir.z * dz; if (cut || ((tm > 36 || td < .9988) && !busy) || tm > 80 || td < .9978) { busy = true; this.trim(p); this.far.copy(p); this.fdir.set(dx, dy, dz); for (const w of this.walls) w.d = dBox(w.box, p.x, p.y, p.z); this.walls.sort(byD); for (let i = 0; i < this.walls.length; i++) { const w = this.walls[i]; w.big.renderOrder = 1 + i * .01; w.core.renderOrder = -3 + i * .01; w.core.visible = w.d < 1200; } }
+    if (!busy) { let n = 0; for (let i = 0; i < this.nearN && n < 24; i++) if (!this.near[i].A) { this.fill(this.near[i]); n++; }
+      let best = null, bd = this.reach + 120, old = null, od = this.reach + 400; for (const b of this.blocks.values()) if (b.ready) { if (b.d > od) { od = b.d; old = b; } } else if (b.d < bd) { bd = b.d; best = b; } if (best) this.finish(best, .5); else if (old && this.nReady > 420) this.drop(old); }
     const ms = performance.now() - t0; this.stat.ms = ms; if (!cut) this.stat.max = Math.max(this.stat.max * .995, ms);
   }
   get reach() { return 1000; }
 }
-const T4 = new THREE.Matrix4(), PL = [[0, 1], [0, -1], [1, 1], [1, -1], [2, 1]];
+const byD = (a, b) => a.d - b.d, T4 = new THREE.Matrix4(), PL = [[0, 1], [0, -1], [1, 1], [1, -1], [2, 1]];
