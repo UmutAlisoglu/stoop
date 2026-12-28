@@ -25,8 +25,8 @@ function palette(st, R) {
     case 'white': layer = L.PALE; tint = jit(R, pickOf(R, WHITE), .05); break;
     case 'balcony': k < .5 ? (layer = L.PALE, tint = jit(R, pickOf(R, WHITE), .05)) : k < .8 ? (layer = L.PALE, tint = jit(R, pickOf(R, BUFF))) : (layer = L.CONCRETE, tint = [1.1, 1.08, 1.02]); break;
     case 'brown': layer = L.STONE; tint = jit(R, pickOf(R, BROWN)); trim = [L.STONE, ...tint]; break;
-    case 'granite': k < .6 ? (layer = L.GRANITE, tint = jit(R, [.94, .92, .92])) : (layer = L.LIME, tint = jit(R, [.92, .92, .92])); break;
-    case 'pomo': k < .7 ? (layer = L.GRANITE, tint = jit(R, pickOf(R, [[1.15, .86, .78], [1.0, .96, .92], [.80, .82, .86], [1.2, 1.02, .84]]))) : (layer = L.STONE, tint = jit(R, [.86, .74, .60])); break;
+    case 'granite': k < .22 ? (layer = L.GRANITE, tint = jit(R, [.94, .92, .92])) : (layer = L.LIME, tint = jit(R, [.92, .92, .92])); break;
+    case 'pomo': k < .7 ? (layer = L.LIME, tint = jit(R, pickOf(R, [[1.0, .74, .64], [.92, .88, .84], [.62, .64, .68], [1.04, .86, .68]]))) : (layer = L.STONE, tint = jit(R, [.86, .74, .60])); break;
     case 'ribbon': k < .55 ? (layer = L.PALE, tint = jit(R, pickOf(R, k < .3 ? WHITE : BUFF))) : (layer = L.LIME, tint = jit(R, [.98, .97, .94])); break;
     case 'garage': layer = L.CONCRETE; tint = jit(R, [.95, .93, .9]); break;
     case 'walkup': k < .7 ? (layer = L.BRICK, tint = jit(R, pickOf(R, RED), .1)) : (layer = L.PALE, tint = jit(R, pickOf(R, k < .88 ? BUFF : [[.62, .66, .70], [.86, .84, .78], [.58, .30, .24]]))); break;
