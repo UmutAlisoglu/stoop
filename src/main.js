@@ -13,10 +13,12 @@ import { buildStreet } from './street/street.js';
 import { DUR, cameraPose, exposure, falconPose, flare } from './shot/timeline.js';
 
 const Q = new URLSearchParams(location.search), CAPTURE = Q.has('capture');
+const kept = (k) => { try { return localStorage.getItem('stoop.' + k) || ''; } catch { return ''; } }; // what the player chose in the settings
 const canvas = document.getElementById('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: CAPTURE });
 renderer.autoClear = false; renderer.info.autoReset = true; renderer.setPixelRatio(1); renderer.debug.checkShaderErrors = CAPTURE || Q.has('debug');
-const gl = renderer.getContext(); gl.getExtension('EXT_color_buffer_float'); gl.getExtension('OES_texture_float_linear'); pickQuality(gl, Q.get('q') || (CAPTURE ? 'ultra' : ''));
+const gl = renderer.getContext(); gl.getExtension('EXT_color_buffer_float'); gl.getExtension('OES_texture_float_linear'); pickQuality(gl, Q.get('q') || (CAPTURE ? 'ultra' : kept('qual')));
+canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); document.exitPointerLock?.(); const n = document.getElementById('note'); document.body.append(n); n.textContent = 'The graphics card stopped responding. Reload the page to fly on.'; n.style.cssText = 'opacity:1;font-size:18px;top:24px;z-index:9'; });
 const scene = new THREE.Scene(), fx = new THREE.Scene(); scene.matrixAutoUpdate = false;
 const cam = new THREE.PerspectiveCamera(60, 16 / 9, .22, 9000); const post = new Post(renderer);
 const msg = document.getElementById('msg'), pg = document.getElementById('pg');
@@ -77,7 +79,7 @@ function still(t, n) { post.live = false; post.still = true; post.size(1); let t
 function live(t, tPrev) { if (!CAPTURE) pace.begin(); post.live = !post.reset; post.still = false; post.size(); sample(t, tPrev); const h = post.taa(); post.blur(h, SHUTTER / Math.max(t - tPrev, 1e-3), post.B); sunScreen(sunS); sunSm += (sunS.z - sunSm) * .25; sunS.z = sunSm; post.final(post.B.texture, view.exposure(t), sunS, t); if (!CAPTURE) pace.end(); }
 
 let dyn = 1; // factor on the render size, moved by pace so that the picture is as sharp as the graphics card can hold
-const pace = new Pace(gl, { get: () => dyn, set: (k) => { dyn = post.dyn = k; }, top: () => 1 / quality.scale });
+const pace = new Pace(gl, { level: (d) => { const L = ['medium', 'high', 'ultra'], i = L.indexOf(quality.level); if (i < 0 || !L[i + d]) return false; const abs = dyn * quality.scale; setQuality(L[i + d]); dyn = post.dyn = abs / quality.scale; return true; }, get: () => dyn, set: (k) => { dyn = post.dyn = k; }, top: () => 1 / quality.scale });
 function resize() { let w, h; if (CAPTURE) { w = +Q.get('w') || 1920; h = +Q.get('h') || 1080; } else { const W = innerWidth, H = innerHeight; let cw = W, ch = Math.round(W * 9 / 16); if (ch > H) { ch = H; cw = Math.round(H * 16 / 9); } if (view.fill) { cw = W; ch = H; } const s = clamp((+Q.get('scale') || Math.min(devicePixelRatio, 1.5)), .3, 3); w = Math.round(cw * s); h = Math.round(ch * s); const cap = Math.min(1, 2560 / w); w = Math.round(w * cap); h = Math.round(h * cap); canvas.style.width = cw + 'px'; canvas.style.height = ch + 'px'; } renderer.setSize(w, h, false); post.dyn = dyn; post.resize(w, h); }
 
 init().then(async () => {
@@ -86,8 +88,8 @@ init().then(async () => {
     bench(t, n = 30) { const px = new Uint8Array(4); const sync = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); live(t, t - 1 / 60); sync(); const a = performance.now(); for (let i = 0; i < n; i++) live(t + i / 600, t + i / 600 - 1 / 60); renderer.setRenderTarget(null); sync(); return +((performance.now() - a) / n).toFixed(2); },
     stats: () => ({ calls: post.calls, tris: post.tris, boxes: U.uBoxN.value }), post, U, scene, renderer, cam, light, cull, quality, setQuality, pace, step(t, tPrev, cut) { if (cut) post.reset = true; live(t, tPrev); } };
   await warm(); await rehearse(); const w0 = performance.now(); live(0, -1 / 60); post.reset = true; still(0, 1); gl.finish(); if (CAPTURE) window.__times.push('first ' + (performance.now() - w0).toFixed(0));
-  if (GAME) { bar('Ready', 1); const { startGame } = await game; window.__game = startGame({ Q, CAPTURE, canvas, renderer, gl, scene, fx, cam, post, view, cast, live, still, resize, pace }); } else if (!CAPTURE) player(); document.getElementById('load').style.opacity = 0; window.__ready = true;
-}).catch((e) => { console.error(e); window.__fail = String(e.stack || e); msg.textContent = 'This scene needs WebGL 2 with float render targets. ' + e.message; });
+  if (GAME) { bar('Ready', 1); const { startGame } = await game; window.__game = startGame({ Q, CAPTURE, canvas, renderer, gl, scene, fx, cam, post, view, cast, live, still, resize, pace }); } else if (!CAPTURE) player(); { const l = document.getElementById('load'); document.body.classList.remove('wait'); l.style.opacity = 0; setTimeout(() => l.remove(), 1000); } window.__ready = true;
+}).catch((e) => { console.error(e); window.__fail = String(e.stack || e); msg.textContent = renderer.getContext()?.isContextLost?.() ? 'The graphics card gave up. Please reload the page.' : 'Stoop could not start here. It needs a recent browser on a computer, with hardware acceleration switched on. (' + e.message + ')'; });
 
 // Shaders are built by the browser on other processor cores. They are started as soon as their materials exist, so that they grow while the city is
 // being built, and nobody waits for them until compiled(). early: materials made only to start a program whose real owner comes later (three shares equal ones)
