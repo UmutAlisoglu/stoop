@@ -13,8 +13,8 @@ export const cull = { on: true, occlusion: true, stat: { boxes: 0, ms: 0, asked:
 const Z = new Float32Array(W * H), Y = new Float32Array(W * H), C = new Float32Array(CW * CH), M = new Float64Array(16), P = new Float32Array(32), Q = new Float32Array(40), eye = new THREE.Vector3(), vp = new THREE.Matrix4();
 let B = new Float32Array(0), nB = 0, limit = .004, ready = false; const S = cull.stat;
 
-// the buildings that may hide things: [{ min, max }]. open: true on an entry (a stepped crown, a mast) means that one can see past it
-export function occluders(list) { list = list.filter((b) => !b.open); nB = list.length; B = new Float32Array(nB * 6); list.forEach((b, i) => { for (let k = 0; k < 3; k++) { B[i * 6 + k] = b.min[k]; B[i * 6 + 3 + k] = b.max[k]; } }); ready = false; }
+// the buildings that may hide things: [{ min, max }]. thin or open: true on an entry (a stepped crown, a mast) means that one can see past it
+export function occluders(list) { list = list.filter((b) => !b.open && !b.thin); nB = list.length; B = new Float32Array(nB * 6); list.forEach((b, i) => { for (let k = 0; k < 3; k++) { B[i * 6 + k] = b.min[k]; B[i * 6 + 3 + k] = b.max[k]; } }); ready = false; }
 
 // one wall or roof, four corners in P (clip x, y, w), into Z as 1/w
 function face(a, b, c, d) {
@@ -54,6 +54,12 @@ export function seesBox(x0, y0, z0, x1, y1, z1, grow = 1) {
   if (!cull.on || !ready) return true; let a = 1e9, b = -1e9, c = 1e9, d = -1e9, w0 = 1e9, back = 0; for (let k = 0; k < 8; k++) { const x = k & 1 ? x1 : x0, y = k & 2 ? y1 : y0, z = k & 4 ? z1 : z0, w = M[3] * x + M[7] * y + M[11] * z + M[15]; if (w < .3) { back++; continue; } const u = (M[0] * x + M[4] * y + M[8] * z + M[12]) / w, v = (M[1] * x + M[5] * y + M[9] * z + M[13]) / w; if (u < a) a = u; if (u > b) b = u; if (v < c) c = v; if (v > d) d = v; if (w < w0) w0 = w; }
   if (back === 8) { S.asked++; S.hidden++; return false; } if (back) return true; return open((a * .5 + .5) * W, (c * .5 + .5) * H, (b * .5 + .5) * W, (d * .5 + .5) * H, 1 / w0, grow);
 }
+// true: the whole box is on screen and behind buildings. Turning the camera does not change that, so together with a widened frustum
+// test the answer can be kept while the camera only turns. Ask again when it has moved more than about 15 cm.
+export function hidesBox(x0, y0, z0, x1, y1, z1, grow = 2) {
+  if (!cull.on || !cull.occlusion || !ready) return false; let a = 1e9, b = -1e9, c = 1e9, d = -1e9, w0 = 1e9; for (let k = 0; k < 8; k++) { const x = k & 1 ? x1 : x0, y = k & 2 ? y1 : y0, z = k & 4 ? z1 : z0, w = M[3] * x + M[7] * y + M[11] * z + M[15]; if (w < .3) return false; const u = (M[0] * x + M[4] * y + M[8] * z + M[12]) / w, v = (M[1] * x + M[5] * y + M[9] * z + M[13]) / w; if (u < a) a = u; if (u > b) b = u; if (v < c) c = v; if (v > d) d = v; if (w < w0) w0 = w; }
+  return a > -1 && b < 1 && c > -1 && d < 1 && !open((a * .5 + .5) * W, (c * .5 + .5) * H, (b * .5 + .5) * W, (d * .5 + .5) * H, 1 / w0, grow);
+}
 export function seesBall(x, y, z, r, grow = 1) {
   if (!cull.on || !ready) return true; const w = M[3] * x + M[7] * y + M[11] * z + M[15]; if (w < -r) { S.asked++; S.hidden++; return false; } const n = w - r; if (n < .3) return true; const u = M[0] * x + M[4] * y + M[8] * z + M[12], v = M[1] * x + M[5] * y + M[9] * z + M[13], lx = Math.hypot(M[0], M[4], M[8]) * r, ly = Math.hypot(M[1], M[5], M[9]) * r;
   return open(Math.min((u - lx) / n, (u - lx) / (w + r)) * .5 * W + W * .5, Math.min((v - ly) / n, (v - ly) / (w + r)) * .5 * H + H * .5, Math.max((u + lx) / n, (u + lx) / (w + r)) * .5 * W + W * .5, Math.max((v + ly) / n, (v + ly) / (w + r)) * .5 * H + H * .5, 1 / n, grow);
@@ -64,7 +70,7 @@ export function seesBall(x, y, z, r, grow = 1) {
 // stays free for other purposes. userData.dynamic or userData.noCull: leave it alone. Call it again after adding static meshes.
 let kept = []; const box = new THREE.Box3(), one = new THREE.Box3(), m4 = new THREE.Matrix4();
 export function watch(root) {
-  kept = []; root.updateMatrixWorld(true); root.traverse((o) => { if (!o.isMesh || o.userData.dynamic || o.userData.noCull) return; const g = o.geometry; if (!g.boundingBox) g.computeBoundingBox(); box.makeEmpty(); if (o.isInstancedMesh) { for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m4); box.union(one.copy(g.boundingBox).applyMatrix4(m4)); } } else box.copy(g.boundingBox); box.applyMatrix4(o.matrixWorld); if (box.isEmpty() || box.max.x - box.min.x > 600 || box.max.z - box.min.z > 600) return; kept.push({ o, b: [box.min.x - .3, box.min.y - .3, box.min.z - .3, box.max.x + .3, box.max.y + .3, box.max.z + .3], m: 0 }); }); S.meshes = kept.length;
+  kept = []; root.updateMatrixWorld(true); root.traverse((o) => { if (!o.isMesh || o.userData.dynamic || o.userData.noCull) return; const g = o.geometry; if (!g.boundingBox) g.computeBoundingBox(); box.makeEmpty(); if (o.isInstancedMesh) { for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m4); box.union(one.copy(g.boundingBox).applyMatrix4(m4)); } } else box.copy(g.boundingBox); box.applyMatrix4(o.matrixWorld); if (box.isEmpty() || box.max.x - box.min.x > 1100 || box.max.z - box.min.z > 1100) return; kept.push({ o, b: [box.min.x - .3, box.min.y - .3, box.min.z - .3, box.max.x + .3, box.max.y + .3, box.max.z + .3], m: 0 }); }); S.meshes = kept.length;
 }
 export function hide() { let n = 0; for (let i = 0; i < kept.length; i++) { const k = kept[i], b = k.b; k.m = k.o.layers.mask; if (k.o.visible && !seesBox(b[0], b[1], b[2], b[3], b[4], b[5])) { k.o.layers.mask = 0; n++; } } S.off = n; }
 export function show() { for (let i = 0; i < kept.length; i++) kept[i].o.layers.mask = kept[i].m; }
