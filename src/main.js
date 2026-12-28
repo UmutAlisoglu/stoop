@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { U, mat, clamp } from './engine/core.js';
+import { U, mat, clamp, setBoxes } from './engine/core.js';
 import { buildSky } from './engine/sky.js';
 import { buildTextures } from './city/textures.js';
 import { buildCity } from './city/city.js';
@@ -25,7 +25,7 @@ let volume;
 async function init() {
   await step('Baking the sunset sky', .08, () => buildSky(renderer));
   await step('Weathering stone, copper and asphalt', .2, () => buildTextures(renderer));
-  const city = await step('Raising the canyon', .35, () => { const c = buildCity(); scene.add(c.group); return c; });
+  const city = await step('Raising the canyon', .35, () => { const c = buildCity(); scene.add(c.group); setBoxes(c.solids); return c; });
   const street = await step('Wetting the street', .5, () => { const s = buildStreet(renderer, city); scene.add(s.group); fx.add(s.fx); return s; }); updaters.push(() => { street.tdepth.value = post.G.depthTexture; });
   // self-contained performers. Each is optional so one broken module never takes the shot down (?skip=falcon,birds,steam)
   const tdepth = street.tdepth, ctx = { renderer, city, street, tdepth, sources: city.steam.concat(street.steam) }, skip = (Q.get('skip') || '').split(',');
