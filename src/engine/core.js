@@ -124,11 +124,15 @@ vec3 glassCaustics(vec3 p,vec3 n){
 `;
 
 export const OUTS = /* glsl */`
-/* velocity sits in slot 0 on purpose: ANGLE compiles for slot 0 alone at link time and for all four at the first draw, so slot 0 must be the cheap one */
-layout(location=0) out vec4 oVel; layout(location=1) out vec4 oCol; layout(location=2) out vec4 oNrm; layout(location=3) out vec4 oFb;
-in vec4 vCur; in vec4 vPrv;
+/* One output on purpose. On Windows the browser builds a shader for its first output while linking, on all processor cores, but for more outputs
+   only at the first draw, one shader after the other: the first visit took half a minute longer. So everything a surface says about itself is
+   packed into 128 bits here and spread over four textures afterwards (UNPACK in post.js). */
+layout(location=0) out highp uvec4 oG; in vec4 vCur; in vec4 vPrv;
 vec2 velocity(){return (vCur.xy/vCur.w-vPrv.xy/vPrv.w)*.5;}
-void emitG(vec3 c,vec3 n,float rough,float F,vec3 fb,float flag){oCol=vec4(min(c,vec3(6e3)),1);oNrm=vec4(octE(n),rough,F);oVel=vec4(velocity(),flag,1);oFb=vec4(min(fb,vec3(6e3)),1);}
+/* colour with a shared exponent, b bits per channel. d: noise instead of rounding, so steps never show */
+uint packE(vec3 c,int b,vec3 d){ c=clamp(c,vec3(0),vec3(6e3)); int e=clamp(int(floor(log2(max(c.r,max(c.g,c.b))+1e-9)))+1,-15,16); float m=exp2(float(b)); uvec3 q=uvec3(min(c*exp2(float(b-e))+d,vec3(m-1.))); return q.r|q.g<<b|q.b<<(2*b)|uint(e+15)<<(3*b); }
+void emitG(vec3 c,vec3 n,float rough,float F,vec3 fb,float flag){ vec3 d=h32(gl_FragCoord.xy); uvec2 o=uvec2((octE(n)*.5+.5)*8191.+.5); uint v=packHalf2x16(velocity()),q=uint(sat(rough)*127.+.5)<<7|uint(min(sqrt(sat(F))*127.+d.x,127.));
+ oG=uvec4(packE(c,9,d),packE(fb,7,d.yzx)|uint(flag>.5)<<26|(q>>10)<<28,((v&65535u)+2u)>>2&16383u|((v>>16)+2u)>>2<<14|(q>>6&15u)<<28,o.x|o.y<<13|(q&63u)<<26); }
 `;
 
 export const VCOMMON = /* glsl */`

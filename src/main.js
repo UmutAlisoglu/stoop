@@ -32,7 +32,7 @@ async function init() {
   await step('Baking the sunset sky', .01, () => buildSky(renderer));
   await step('Weathering stone, copper and asphalt', .03, () => buildTextures(renderer));
   const city = await step('Raising the canyon', .05, () => { const c = buildCity(); scene.add(c.group); setBoxes(c.solids); return c; });
-  const street = await step('Wetting the street', .1, () => { const s = buildStreet(renderer, city); scene.add(s.group); fx.add(s.fx); return s; }); updaters.push(() => { street.tdepth.value = post.G.depthTexture; });
+  const street = await step('Wetting the street', .1, () => { const s = buildStreet(renderer, city); scene.add(s.group); fx.add(s.fx); return s; }); updaters.push(() => { street.tdepth.value = post.depth; });
   // self-contained performers. Each is optional so one broken module never takes the shot down (?skip=falcon,birds,steam)
   const tdepth = street.tdepth, ctx = { renderer, city, street, tdepth, sources: city.steam.concat(street.steam) }, skip = (Q.get('skip') || '').split(',');
   for (const [name, load, fn] of [['falcon', () => import('./life/falcon.js'), 'buildFalcon'], ['birds', () => import('./life/birds.js'), 'buildBirds'], ['steam', () => import('./life/steam.js'), 'buildSteam']]) {
@@ -91,7 +91,7 @@ init().then(async () => {
 // compile every program up front and in parallel, instead of one by one on the first frame
 async function precompile() {
   const w0 = performance.now(); setCam(0); bar('Compiling shaders', .42); const quad = new THREE.PlaneGeometry(2, 2), ps = new THREE.Scene(); for (const k in post.m) if (k !== 'fin') ps.add(new THREE.Mesh(quad, post.m[k]));
-  const jobs = []; renderer.setRenderTarget(post.G); jobs.push(renderer.compileAsync(scene, cam)); renderer.setRenderTarget(post.C); jobs.push(renderer.compileAsync(fx, cam)); renderer.setRenderTarget(post.S); jobs.push(renderer.compileAsync(ps, cam)); renderer.setRenderTarget(null); let busy = true; const all = Promise.all(jobs).finally(() => (busy = false)); while (busy) { const P = renderer.info.programs; let n = 0; for (const p of P) if (p.isReady()) n++; bar('Compiling shaders', .42 + .28 * n / P.length); await Promise.race([all, new Promise((r) => setTimeout(r, 60))]); } await all;
+  const jobs = []; renderer.setRenderTarget(post.P); jobs.push(renderer.compileAsync(scene, cam)); renderer.setRenderTarget(post.C); jobs.push(renderer.compileAsync(fx, cam)); renderer.setRenderTarget(post.S); jobs.push(renderer.compileAsync(ps, cam)); renderer.setRenderTarget(null); let busy = true; const all = Promise.all(jobs).finally(() => (busy = false)); while (busy) { const P = renderer.info.programs; let n = 0; for (const p of P) if (p.isReady()) n++; bar('Compiling shaders', .42 + .28 * n / P.length); await Promise.race([all, new Promise((r) => setTimeout(r, 60))]); } await all;
   if (CAPTURE) window.__times.push('compile ' + (performance.now() - w0).toFixed(0));
 }
 // D3D builds the real pixel shader at the first draw, not at link time. Draw every material once behind the
@@ -103,7 +103,7 @@ async function warm() {
   let i = 0; for (const [s, o] of todo.values()) {
     bar('Compiling shaders', .7 + .25 * ++i / todo.size); const g = o.geometry, fc = o.frustumCulled, n = o.count, gn = g.instanceCount;
     o.visible = true; o.frustumCulled = false; if (o.isInstancedMesh && !n) o.count = 1; if (gn === 0) g.instanceCount = 1;
-    renderer.setRenderTarget(s === fx ? post.C : post.G); renderer.render(s, cam); await drawn();
+    renderer.setRenderTarget(s === fx ? post.C : post.P); const t0 = performance.now(); renderer.render(s, cam); await drawn(); (window.__slow = window.__slow || []).push([(o.material.name || o.material.type) + '/' + o.name, performance.now() - t0]);
     o.visible = false; o.frustumCulled = fc; if (o.isInstancedMesh) o.count = n; if (gn === 0) g.instanceCount = gn;
   }
   for (const [o, v] of all) o.visible = v; scene.matrixWorldAutoUpdate = fx.matrixWorldAutoUpdate = true; renderer.setRenderTarget(null); if (CAPTURE) window.__times.push('warm ' + (performance.now() - w0).toFixed(0));

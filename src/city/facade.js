@@ -80,4 +80,4 @@ void main(){
 export const FU = { uAds: { value: null } }; // painted adverts, 4 x 2 atlas (ads.js)
 export const facadeMat = () => mat(VS, FS, { name: 'facade', uniforms: { ...KU, ...FU } });
 // drawn before everything else: the same boxes a little smaller, depth only. Whatever stands behind a building is then rejected before its expensive shader runs
-export const coreMat = () => mat(`void main(){ vec4 w=instanceMatrix*vec4(position,1.); vCur=uVP*w; vPrv=uPrevVP*w; gl_Position=uPV*w; }`, `void main(){ oVel=vec4(velocity(),0.,1.); oCol=vec4(0,0,0,1); oNrm=vec4(0,0,1,0); oFb=vec4(0); }`, { name: 'core', nolight: true });
+export const coreMat = () => mat(`void main(){ vec4 w=instanceMatrix*vec4(position,1.); vCur=uVP*w; vPrv=uPrevVP*w; gl_Position=uPV*w; }`, `void main(){ emitG(vec3(0),vec3(0,0,1),0.,0.,vec3(0),0.); }`, { name: 'core', nolight: true });
