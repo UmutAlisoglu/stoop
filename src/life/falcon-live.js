@@ -24,7 +24,7 @@ class Springs {
 
 // ------------------------------------------------ the pose as one flat list of numbers, so two of them can be blended for the moments in between
 const WING = 30; // k, load, alula, 27 directions
-export const P = { p: 0, body: 3, head: 7, neck: 11, off: 12, wind: 15, tuck: 16, o: 17, spread: 18, tpitch: 19, ttwist: 20, bend: 21, droop: 22, fill: 23, glow: 24, back: 25, v: 26, t: 27, roll: 28, footR: 29, footL: 37, wR: 45, wL: 75, n: 105 }; // foot: ankle 3, quaternion 4, curl
+export const P = { p: 0, body: 3, head: 7, neck: 11, off: 12, wind: 15, tuck: 16, o: 17, spread: 18, tpitch: 19, ttwist: 20, bend: 21, droop: 22, fill: 23, glow: 24, back: 25, v: 26, t: 27, roll: 28, footR: 29, footL: 37, wR: 45, wL: 75, fluff: 105, n: 106 }; // foot: ankle 3, quaternion 4, curl
 export function blend(A, B, k, o) { for (let i = 0; i < P.n; i++) o[i] = A[i] + (B[i] - A[i]) * k; for (const q of QUATS) unit4(o, q); for (const w of WINGS) for (let i = w + 3; i < w + WING; i += 3) unit3(o, i); return o; }
 const QUATS = [P.body, P.head, P.footR + 3, P.footL + 3], WINGS = [P.wR, P.wL];
 const unit3 = (o, i) => { const l = 1 / (Math.sqrt(o[i] * o[i] + o[i + 1] * o[i + 1] + o[i + 2] * o[i + 2]) || 1); o[i] *= l; o[i + 1] *= l; o[i + 2] *= l; };
@@ -34,12 +34,12 @@ const putQ = (o, i, q) => { o[i] = q.x; o[i + 1] = q.y; o[i + 2] = q.z; o[i + 3]
 
 // the control record the rig reads, filled from a flat pose
 export function record() {
-  const tip = [0, 0], c = { P: { p: new THREE.Vector3(), body: new THREE.Quaternion(), head: new THREE.Quaternion(), speed: 0 }, neck: 0, off: new THREE.Vector3(), wind: 0, tuck: 0, o: 0, legs: 0, fill: 1, glow: 0, back: 0, t: 0, ankles: [[0, 0, 0], [0, 0, 0]], feet: [new THREE.Quaternion(), new THREE.Quaternion()], curls: [1, 1],
+  const tip = [0, 0], c = { P: { p: new THREE.Vector3(), body: new THREE.Quaternion(), head: new THREE.Quaternion(), speed: 0 }, neck: 0, off: new THREE.Vector3(), wind: 0, tuck: 0, o: 0, legs: 0, fill: 1, glow: 0, back: 0, t: 0, ankles: [[0, 0, 0], [0, 0, 0]], feet: [new THREE.Quaternion(), new THREE.Quaternion()], curls: [1, 1], fluff: 0,
     R: { V: new Float64Array(27), k: 0, load: 0, alula: 0, o: 0 }, L: { V: new Float64Array(27), k: 0, load: 0, alula: 0, o: 0 }, tail: { spread: 0, pitch: 0, twist: 0, bend: 0, droop: 0, trim: (sd, i) => .006 * noise(c.t * 9, 100 + i + sd * 7) * (1 + 2 * c.o) },
     tips: (sd, q) => { const s = sd > 0 ? 0 : 5, tw = Math.min(1.1, c.P.speed / 88), t = c.t; const a = .20 + .75 * noise(t * 2.3, 61 + s) * .35 + .22 * noise(t * 7.1, 63 + s) + .10 * noise(t * 13, 70 + q + s) - c.roll * sd * .30; tip[0] = a * tw * (.6 + .03 * q); tip[1] = (.12 * noise(t * 3.1, 65 + s) + .10 * noise(t * 11, 90 + q + s)) * tw; return tip; }, roll: 0 };
   return c; }
 export function unpack(f, c) {
-  c.P.p.fromArray(f, P.p); c.P.body.fromArray(f, P.body); c.P.head.fromArray(f, P.head); c.P.speed = f[P.v]; c.neck = f[P.neck]; c.off.fromArray(f, P.off); c.wind = f[P.wind]; c.tuck = f[P.tuck]; c.o = f[P.o]; c.fill = f[P.fill]; c.glow = f[P.glow]; c.back = f[P.back]; c.t = f[P.t]; c.roll = f[P.roll];
+  c.P.p.fromArray(f, P.p); c.P.body.fromArray(f, P.body); c.P.head.fromArray(f, P.head); c.P.speed = f[P.v]; c.neck = f[P.neck]; c.off.fromArray(f, P.off); c.wind = f[P.wind]; c.tuck = f[P.tuck]; c.o = f[P.o]; c.fill = f[P.fill]; c.glow = f[P.glow]; c.back = f[P.back]; c.t = f[P.t]; c.roll = f[P.roll]; c.fluff = f[P.fluff];
   const T = c.tail; T.spread = f[P.spread]; T.pitch = f[P.tpitch]; T.twist = f[P.ttwist]; T.bend = f[P.bend]; T.droop = f[P.droop];
   for (let s = 0; s < 2; s++) { const b = s ? P.footL : P.footR, w = s ? P.wL : P.wR, W = s ? c.L : c.R, A = c.ankles[s]; A[0] = f[b]; A[1] = f[b + 1]; A[2] = f[b + 2]; c.feet[s].fromArray(f, b + 3); c.curls[s] = f[b + 7]; W.k = f[w]; W.load = f[w + 1]; W.alula = f[w + 2]; for (let i = 0; i < 27; i++) W.V[i] = f[w + 3 + i]; }
   return c; }
@@ -47,7 +47,7 @@ export function unpack(f, c) {
 const tmpE = new THREE.Euler(), tmpQ = new THREE.Quaternion(), tmpV = new Float64Array(27);
 export function legQ(l, sw, sd, q) { tmpE.set(lerp(-1.92, -.28, l) + sw, sd * .10, sd * lerp(.05, .16, l), 'XYZ'); return q.setFromEuler(tmpE); }
 function pack(c, f) {
-  c.P.p.toArray(f, P.p); putQ(f, P.body, c.P.body); putQ(f, P.head, c.P.head); f[P.neck] = c.neck; f[P.off] = f[P.off + 1] = f[P.off + 2] = 0; f[P.wind] = c.wind; f[P.tuck] = c.tuck; f[P.o] = c.o; f[P.spread] = c.tail.spread; f[P.tpitch] = c.tail.pitch; f[P.ttwist] = c.tail.twist; f[P.bend] = c.tail.bend; f[P.droop] = c.tail.droop; f[P.fill] = c.fill; f[P.glow] = c.glow; f[P.back] = 0; f[P.v] = c.P.speed; f[P.t] = c.t; f[P.roll] = 0;
+  c.P.p.toArray(f, P.p); putQ(f, P.body, c.P.body); putQ(f, P.head, c.P.head); f[P.neck] = c.neck; f[P.off] = f[P.off + 1] = f[P.off + 2] = 0; f[P.wind] = c.wind; f[P.tuck] = c.tuck; f[P.o] = c.o; f[P.spread] = c.tail.spread; f[P.tpitch] = c.tail.pitch; f[P.ttwist] = c.tail.twist; f[P.bend] = c.tail.bend; f[P.droop] = c.tail.droop; f[P.fill] = c.fill; f[P.glow] = c.glow; f[P.back] = 0; f[P.fluff] = 0; f[P.v] = c.P.speed; f[P.t] = c.t; f[P.roll] = 0;
   for (let s = 0; s < 2; s++) { const b = s ? P.footL : P.footR, w = s ? P.wL : P.wR, W = s ? c.L : c.R; f[b] = c.ankle[0]; f[b + 1] = c.ankle[1]; f[b + 2] = c.ankle[2]; putQ(f, b + 3, legQ(c.legs, 0, s ? -1 : 1, tmpQ)); f[b + 7] = 1 - .6 * c.legs; f[w] = W.k; f[w + 1] = W.load; f[w + 2] = W.alula; wingV(W, tmpV); f.set(tmpV, w + 3); }
   return f; }
 
@@ -104,7 +104,7 @@ export function buildLive(shot) {
     T[I.twR] = -.20 * steer + .05 * N(1.3, 27); T[I.twL] = .20 * steer + .05 * N(1.3, 28); T[I.alula] = Math.max(smooth(.35, .85, fl), .55 * smooth(2.4, 4.5, pull) * (1 - fast), .8 * slow * smooth(.3, .8, need));
     // --- tail: a rudder all the time, a brake in the flare
     const tw = calm; const sp = lerp(.026 + .010 * N(2.1, 81), lerp(.17, .55, slow) + .05 * N(1.3, 82) + .10 * Math.abs(N(.9, 83)) + .12 * clamp(g1, 0, 3) + .22 * Math.abs(steer) + .16 * Math.abs(turnIn), smooth(.1, .7, o)); T[I.spread] = lerp(lerp(sp, 1.05, clamp(fl)), .10, pr);
-    T[I.tpitch] = lerp(lerp(.05 + .05 * N(1.7, 84) + .02 * N(5.1, 85) * tw + .14 * slow - .05 * clamp(g1, -1, 3) + .010 * x[I.wp], .54, clamp(fl)) * smooth(-.1, .5, o), -.10, pr); T[I.ttwist] = (.10 * N(1.4, 86) + .30 * steer - .22 * turnIn + .02 * N(8, 87) + stun * .4 * N(6, 29)) * (1 - .8 * pr) + pr * .06 * N(.3, 30); T[I.bend] = .85 * clamp(fl) * o + .12 * N(6, 88) * air + .10 * clamp(g1, -1, 3) * op;
+    T[I.tpitch] = lerp(lerp(.05 + .05 * N(1.7, 84) + .02 * N(5.1, 85) * tw + .14 * slow - .05 * clamp(g1, -1, 3) + .010 * x[I.wp], .54, clamp(fl)) * smooth(-.1, .5, o), -.24, pr); T[I.ttwist] = (.10 * N(1.4, 86) + .30 * steer - .22 * turnIn + .02 * N(8, 87) + stun * .4 * N(6, 29)) * (1 - .8 * pr) + pr * .06 * N(.3, 30); T[I.bend] = .85 * clamp(fl) * o + .12 * N(6, 88) * air + .10 * clamp(g1, -1, 3) * op;
     // --- body: S.q already holds bank, snap roll, angle of attack and the flare. Added here: a hanging tail at low speed, and weight that kicks back when a turn starts or stops
     T[I.pitch] = (.06 * clamp(fl) + .22 * slow * (1 - .7 * clamp(fl)) + .012 * clamp(g1, -1, 5)) * smooth(0, .4, o) * air; T[I.kroll] = clamp(-.0042 * xv[I.wr], -.30, .30) + stun * .34 * N(6.5, 31); T[I.kyaw] = clamp(-.0034 * xv[I.wy], -.20, .20) + stun * .16 * N(5.5, 32); T[I.kpitch] = clamp(-.0030 * xv[I.wp], -.18, .18) + stun * .16 * N(7.3, 33);
     // --- legs swing forward to brake, and always when the ground is near
@@ -116,14 +116,14 @@ export function buildLive(shot) {
   function write(S, h, f) {
     const v = s[IN.v], t = now, pr = clamp(x[I.perch], 0, 1.04), air = 1 - clamp(pr), o = clamp(x[I.open]), op = smooth(.35, .9, o), slow = x[I.slow], fl = x[I.fl], amp = Math.max(0, x[I.amp]) * op, steer = x[I.steer], stun = x[I.stun], N = (fr, k) => noise(t * fr, k);
     // the downstroke takes longer than the recovery
-    const th = psi - .26 * (1 - Math.cos(psi)), c = (lag) => Math.cos(th - lag) * amp, d = (lag) => Math.sin(th - lag) * amp; beat.phase = ((th / TAU) % 1 + 1) % 1; beat.amp = amp; beat.down = d(0); // d > 0 on the way down
+    const th = psi - .20 * (1 - Math.cos(psi)), c = (lag) => Math.cos(th - lag) * amp, d = (lag) => Math.sin(th - lag) * amp; beat.phase = ((th / TAU) % 1 + 1) % 1; beat.amp = amp; beat.down = d(0); // d > 0 on the way down
     // --- landing and sitting: settle the wings, breathe, shake out the feathers now and then
     const sh = sat > .5 && sat < 2.2 ? Math.sin((sat - .5) * 7.4) * Math.exp(-(sat - .5) * 1.4) : 0, rc = t / 14.3, rn = Math.floor(rc), ru = (rc - rn) * 14.3 - 3 - 6 * hash(rn), rouse = pr > .9 && sat > 4 ? smooth(0, .25, ru) * smooth(1.1, .7, ru) : 0, shake = rouse * Math.sin(t * 58);
     // --- body
     const bob = -c(.80) * lerp(1.5, 3.0, slow) + .5 * N(1.1, 34) * air * op, surge = -d(.3) * lerp(.35, .8, slow), sway = .4 * N(.9, 35) * air * op + pr * .25 * N(.35, 36), br = pr * .10 * Math.sin(t * 4.2); // cm
-    const pitch = x[I.pitch] + x[I.kpitch] + d(.6) * lerp(.020, .055, slow) + .018 * N(4, 8) * air * (1 - .5 * o) + .69 * pr + .02 * br, yaw = x[I.kyaw] + .03 * N(3, 9) * air + pr * .05 * N(.4, 37), roll = -(x[I.kroll] * -1 + .030 * N(3.2, 6) * air + .010 * N(12, 7) * air * smooth(20, 60, v)) + pr * .03 * N(.33, 38) + shake * .07;
+    const pitch = x[I.pitch] + x[I.kpitch] + d(.6) * lerp(.020, .055, slow) + .018 * N(4, 8) * air * (1 - .5 * o) + .84 * pr + .02 * br, yaw = x[I.kyaw] + .03 * N(3, 9) * air + pr * .05 * N(.4, 37), roll = -(x[I.kroll] * -1 + .030 * N(3.2, 6) * air + .010 * N(12, 7) * air * smooth(20, 60, v)) + pr * .03 * N(.33, 38) + shake * .07;
     body.copy(S.q).multiply(expQ(0, 0, roll, qb)).multiply(expQ(0, yaw, 0, qb)).multiply(expQ(pitch, 0, 0, qb));
-    va.set(sway, bob + br, surge).multiplyScalar(.01).applyQuaternion(S.q); f[0] = S.p.x + va.x + slip.x; f[1] = S.p.y + va.y + slip.y; f[2] = S.p.z + va.z + slip.z; putQ(f, P.body, body); near4(f, P.body, B, P.body);
+    va.set(sway, bob + br, surge).multiplyScalar(.01).applyQuaternion(S.q); f[0] = S.p.x + va.x + slip.x; f[1] = S.p.y + va.y + slip.y - .018 * pr; f[2] = S.p.z + va.z + slip.z; putQ(f, P.body, body); near4(f, P.body, B, P.body);
     // --- head: hangs in space. Look direction relative to the body, held inside what a neck can do; when it has to swing round the other way it does so in a tenth of a second
     lookT.copy(S.look || S.q); if (!S.look) { va.set(0, 0, -1).applyQuaternion(S.q); lookT.setFromAxisAngle(Y, Math.atan2(-va.x, -va.z)).multiply(expQ(Math.asin(clamp(va.y, -1, 1)), 0, 0, qb)); }
     if (pr > .01 || (o > .6 && v < 40)) { // glance about: quick turns, long looks. Sitting, all round; in flight only a little
@@ -134,17 +134,17 @@ export function buildLive(shot) {
     qc.copy(body).multiply(expQ(rel[0] + x[I.ex], rel[1] + x[I.ey], rel[2] + x[I.ez], qb)); putQ(f, P.head, qc); near4(f, P.head, B, P.head); f[P.neck] = x[I.neck];
     // the neck gives way to the bobbing body, and stretches up when sitting; a falcon also pumps its head to judge distance
     const nb = pr > .5 ? Math.max(0, N(.27, 39) - .25) * 2.2 * Math.sin(t * 9) : 0; va.set(-sway * .9, -(bob + br) * .95 - pitchHead(pitch, pr), -surge * .9); f[P.off] = va.x; f[P.off + 1] = va.y + pr * (.9 + nb * .6); f[P.off + 2] = va.z + pr * (1.1 - nb * .25);
-    f[P.wind] = Math.max(0, x[I.wind]) + rouse * .55; f[P.tuck] = 1 - smooth(0, .30, o); f[P.o] = o; f[P.v] = v; f[P.t] = t; f[P.roll] = steer;
+    f[P.wind] = Math.max(0, x[I.wind]) + rouse * .55; f[P.tuck] = 1 - smooth(0, .30, o); f[P.o] = o; f[P.v] = v; f[P.t] = t; f[P.roll] = steer; f[P.fluff] = pr + rouse * .5;
     // --- tail works with the beat
     f[P.spread] = Math.max(.02, x[I.spread] + .06 * d(.2) + rouse * .25); f[P.tpitch] = x[I.tpitch] + .085 * d(.15) * lerp(1, 1.6, slow); f[P.ttwist] = x[I.ttwist] + shake * .10; f[P.bend] = x[I.bend] + .25 * d(.5); f[P.droop] = .16 * smooth(.2, 1, f[P.spread]);
     // --- wings
     for (let k = 0; k < 2; k++) { const sd = k ? -1 : 1, W = k ? P.wL : P.wR, as = 1 + .05 * N(.7, 44 + k), up = Math.max(0, -Math.sin(th - .30)), dn = Math.max(0, Math.sin(th - .30)), draw = k ? x[I.inL] : x[I.inR], b = k ? x[I.bL] : x[I.bR], tw = k ? x[I.twL] : x[I.twR], a = amp * as, C1 = lerp(.40, .74, slow), C2 = lerp(.47, .80, slow), C3 = lerp(.62, 1.0, slow), cs = (l) => Math.cos(th - l) * a, sn = (l) => Math.sin(th - l) * a;
       w.o = o + .035 * Math.max(0, -steer * sd) * (1 - op) + pr * Math.max(0, sd * sh) * .13 + rouse * .10; w.fl = fl; w.tip = .55 * (1 - clamp(fl)) * air; w.draw = Math.max(0, draw + .10 * smooth(24, 60, v) * op) * (1 - .8 * clamp(fl)); w.flex = Math.pow(up, 1.3) * a * lerp(.50, .82, slow) * (1 - .45 * clamp(fl));
-      const mid = .05 * a; w.b1 = b * .9 + mid + C1 * cs(0) + pr * 0; w.b2 = b + mid + C2 * cs(.26); w.b3 = b * 1.15 + mid + C3 * cs(.62); const fw = -lerp(.10, .34, slow) * cs(.1) - .10 * a * (1 - slow); w.s1 = fw * .7; w.s3 = fw; w.t1 = tw * .3 - .05 * sn(.2); w.t2 = tw * .7 - (dn > 0 ? .14 : .10) * sn(.3); w.t3 = tw - (dn > 0 ? .26 : .34) * sn(.45) * lerp(1, 1.5, slow);
+      const mid = -.07 * a; w.b1 = b * .9 + mid + C1 * cs(0) + pr * 0; w.b2 = b + mid + C2 * cs(.26); w.b3 = b * 1.15 + mid + C3 * cs(.62); const fw = -lerp(.10, .34, slow) * cs(.1) - .10 * a * (1 - slow); w.s1 = fw * .7; w.s3 = fw; w.t1 = tw * .3 - .05 * sn(.2); w.t2 = tw * .7 - (dn > 0 ? .14 : .10) * sn(.3); w.t3 = tw - (dn > 0 ? .26 : .34) * sn(.45) * lerp(1, 1.5, slow);
       f[W] = smooth(0, .42, w.o); f[W + 1] = clamp((k ? x[I.loadL] : x[I.loadR]) * smooth(.2, .8, o) + .80 * sn(.55) * lerp(1, 1.25, slow), -1.1, 2.3); f[W + 2] = clamp(x[I.alula] + .15 * dn * a * slow) * op; wingLive(w, f, W + 3); }
     // --- legs: tucked under the tail, thrown forward to brake, or standing on whatever S.alt says is below
     const l = clamp(x[I.legs], 0, 1.12), sw = .06 * N(1.7, 45) * air; for (let k = 0; k < 2; k++) { const sd = k ? -1 : 1, b = k ? P.footL : P.footR; let ax = lerp(1.35, 1.9, l), ay = lerp(-2.55, -4.9, l), az = lerp(6.6, 3.2, l) - 2.2 * smooth(.5, 1, l) + .4 * l * N(2.2, 46 + k); legQ(l, sw - .35 * smooth(.6, 1.1, l), sd, qb); let cu = 1 - .6 * clamp(l) - .35 * smooth(3, 1, s[IN.alt]) * clamp(l);
-      if (pr > .001) { const gr = clamp(s[IN.alt], .13, .20) * 100; foot.set(sd * (2.9 + .1 * k), -gr + 4.55, 1.1 - 1.2 * k).multiplyScalar(.01).applyQuaternion(S.q); foot.x += S.p.x - f[0]; foot.y += S.p.y - f[1]; foot.z += S.p.z - f[2]; foot.applyQuaternion(qa.copy(body).conjugate()).multiplyScalar(100); const e = clamp(pr); ax = lerp(ax, foot.x * sd, e); ay = lerp(ay, foot.y, e); az = lerp(az, foot.z, e); qa.multiply(S.q).multiply(expQ(.10, -sd * .16, 0, qc)); if (qa.dot(qb) < 0) qa.set(-qa.x, -qa.y, -qa.z, -qa.w); qb.slerp(qa, e); cu = lerp(cu, .10, e); }
+      if (pr > .001) { const gr = clamp(s[IN.alt], .14, .20) * 100; foot.set(sd * (2.7 + .1 * k), -gr + 4.55, 1.9 - 1.2 * k).multiplyScalar(.01).applyQuaternion(S.q); foot.x += S.p.x - f[0]; foot.y += S.p.y - f[1]; foot.z += S.p.z - f[2]; foot.applyQuaternion(qa.copy(body).conjugate()).multiplyScalar(100); const e = clamp(pr); ax = lerp(ax, foot.x * sd, e); ay = lerp(ay, foot.y, e); az = lerp(az, foot.z, e); qa.multiply(S.q).multiply(expQ(.10, -sd * .16, 0, qc)); if (qa.dot(qb) < 0) qa.set(-qa.x, -qa.y, -qa.z, -qa.w); qb.slerp(qa, e); cu = lerp(cu, .10, e); }
       f[b] = ax; f[b + 1] = ay; f[b + 2] = az; putQ(f, b + 3, qb); near4(f, b + 3, B, b + 3); f[b + 7] = clamp(cu); }
     // --- light: how much the street below and the lit haze reach the bird
     const y = s[IN.y]; f[P.glow] = smooth(260, 90, y); f[P.fill] = 1 + 1.2 * smooth(240, 60, y); f[P.back] = 1;
@@ -153,7 +153,7 @@ export function buildLive(shot) {
 
   // ------------------------------------------------ what the game calls
   const live = {
-    on: false, beat, prev: A, cur: B,
+    on: false, beat, prev: A, cur: B, cull: -.45, /* body feathers turned further away than this are not drawn */
     // start (or restart) from this state. Coming straight out of the shot, the bird carries on with what it was doing and eases over
     reset(S, t = 0) { read(S, i1); i1[IN.wr] = i1[IN.wp] = i1[IN.wy] = 0; i0.set(i1); s.set(i1); q0.copy(S.q); q1.copy(S.q); now = t; tA = tB = t; psi = Math.PI * 1.42; sat = i1[IN.perch] > .5 ? 9 : 0; S_.prepare(H); for (let i = 0; i < 6; i++) { aim(0); S_.settle(); } aim(0); S_.settle(); look.copy(S.look || S.q);
       slip.set(0, 0, 0); slipV.set(0, 0, 0); pPrev.copy(S.p); relP.fill(0); B.fill(0); B[P.body + 3] = B[P.head + 3] = B[P.footR + 6] = B[P.footL + 6] = 1; write(S, -1, B); A.set(B); fade = fade0 = 0; const c = shot && shot.recent(t); if (c && c.P.p.distanceTo(S.p) < 3) { fade = fade0 = .9; shotT = t; dp.copy(c.P.p).sub(S.p); mix(S); A.set(B); } has = true; fresh = true; live.version++; },

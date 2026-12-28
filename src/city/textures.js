@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { U, pass, draw, rt } from '../engine/core.js';
+import { bakeKit } from './kitbake.js';
 
 // Tiling PBR texture set baked on the GPU into two texture arrays:
 //   A = albedo (sqrt encoded) + height,  B = normal.xy, roughness, cavity AO
-export const L = { LIME: 0, GRANITE: 1, BRICK: 2, CONCRETE: 3, ASPHALT: 4, GRAVEL: 5, COPPER: 6, WOOD: 7, RUST: 8, METAL: 9, PAVE: 10, TAR: 11 };
-export const TILE = [4.8, 3.2, 1.72, 4.0, 3.0, 2.0, 3.0, 2.24, 2.0, 3.0, 3.0, 4.0];
-const NLAYER = 12, SIZE = 1024;
+export const L = { LIME: 0, GRANITE: 1, BRICK: 2, CONCRETE: 3, ASPHALT: 4, GRAVEL: 5, COPPER: 6, WOOD: 7, RUST: 8, METAL: 9, PAVE: 10, TAR: 11, PALE: 12, STONE: 13 }; // PALE (brick) and STONE (sandstone, terracotta) are near white, the building's tint colours them
+export const TILE = [4.8, 3.2, 1.72, 4.0, 3.0, 2.0, 3.0, 2.24, 2.0, 3.0, 3.0, 4.0, 1.72, 3.6];
+const NLAYER = 14, SIZE = 1024;
 
 const FS = /* glsl */`
 uniform int uL; uniform int uPass; uniform sampler2D uH; out vec4 o;
@@ -22,13 +23,13 @@ vec4 surf(vec2 u,out float r){
   vec3 c=vec3(.5);float h=.5;r=.8;
   if(uL==0){ // limestone ashlar
     vec2 g=u*vec2(4.,8.);float row=floor(g.y);g.x+=.5*mod(row,2.);vec2 id=vec2(mod(floor(g.x),4.),row);vec2 f=fract(g);vec2 e=min(f,1.-f)*vec2(1.2,.6);float j=smoothstep(.004,.013,min(e.x,e.y)+(.5-pn(u,64.))*.004);
-    float n=pf(u,8.,7),fi=pf(u+.3,48.,5);float pit=smoothstep(.70,.83,pn(u,150.))*.7+smoothstep(.76,.9,pn(u,70.));float t=h12(id+3.);
+    float n=pf(u,8.,7),fi=pf(u+.3,48.,5);float pit=smoothstep(.62,.90,pn(u,160.))*.5+smoothstep(.70,.96,pn(u,96.))*.75; /* no finer than the texture can draw softly: the falcon sits on this stone */float t=h12(id+3.);
     c=mix(vec3(.45,.385,.30),vec3(.57,.51,.415),t*.55+n*.45);c*=.80+.4*fi;c=mix(c,c*vec3(.78,.75,.72),smoothstep(.5,.75,pf(u+.7,3.,5))*.7);c*=1.-.28*pit;c=mix(vec3(.19,.17,.145),c,j);
-    h=.55*j+.12*t*j+.14*n+.14*fi-.16*pit;r=.80+.12*fi-.06*n;
+    h=.55*j+.12*t*j+.14*n+.14*fi-.10*pit;r=.80+.12*fi-.06*n;
   }else if(uL==1){ // granite slabs
     vec2 g=u*vec2(2.,4.);vec2 id=floor(g);vec2 f=fract(g);vec2 e=min(f,1.-f)*vec2(1.6,.8);float j=smoothstep(.003,.009,min(e.x,e.y));
-    vec3 w=pw(u,150.),w2=pw(u+.37,72.);float s=w.z,s2=w2.z;c=mix(vec3(.20,.175,.165),vec3(.40,.34,.31),s);c=mix(c,vec3(.055,.05,.052),step(.76,s2)*.85);c=mix(c,vec3(.56,.51,.47),step(.90,s)*.8);
-    c*=.82+.3*h12(id+1.)+.15*(pf(u,4.,4)-.5);c=mix(vec3(.05),c,j);h=.7*j+.05*s+.03*pf(u,20.,4);r=.34+.22*pf(u,6.,6)+.10*s;
+    vec3 w=pw(u,330.),w2=pw(u+.37,210.); /* grains of 1 and 1.5 cm */float s=w.z,s2=w2.z;c=mix(vec3(.20,.175,.165),vec3(.40,.34,.31),s);c=mix(c,vec3(.075,.068,.068),step(.76,s2)*.8);c=mix(c,vec3(.54,.49,.45),step(.90,s)*.7);c*=.86+.28*pf(u+.2,14.,5);
+    c*=.82+.3*h12(id+1.)+.15*(pf(u,4.,4)-.5);c=mix(vec3(.05),c,j);h=.7*j+.012*s+.02*pf(u,20.,4);r=.34+.22*pf(u,6.,6)+.10*s;
   }else if(uL==2){ // brick
     vec2 g=u*vec2(8.,24.);float row=floor(g.y);g.x+=.5*mod(row,2.);vec2 id=vec2(mod(floor(g.x),8.),row);vec2 f=fract(g);vec2 e=min(f,1.-f)*vec2(.215,.0717);float wob=(pn(u,90.)-.5)*.006;float j=smoothstep(.0035,.0085,min(e.x,e.y)+wob);
     float t=h12(id+2.),t2=h12(id+9.);float n=pf(u,40.,5);c=mix(vec3(.205,.075,.048),vec3(.36,.15,.095),t);c=mix(c,vec3(.115,.055,.045),step(.86,t2)*.8);c=mix(c,vec3(.42,.22,.15),step(.93,t)*.6);c*=.72+.55*n;
@@ -56,6 +57,12 @@ vec4 surf(vec2 u,out float r){
     float n=pf(u,3.,5),b=pn2(u,vec2(6.,512.));vec2 g=fract(u*vec2(2.,1.));vec2 e=min(g,1.-g)*vec2(1.5,3.);float j=smoothstep(.003,.008,min(e.x,e.y));c=vec3(.50,.51,.52)*(.86+.12*n+.08*b);float dr=smoothstep(.5,.85,pn2(u,vec2(80.,2.)));c*=1.-.28*dr;c*=mix(.35,1.,j);h=.5*j+.12*n+.02*b;r=.30+.16*n+.12*dr;
   }else if(uL==10){ // sidewalk flags
     vec2 g=u*2.;vec2 id=floor(g),f=fract(g);vec2 e=min(f,1.-f)*1.5;float j=smoothstep(.006,.014,min(e.x,e.y));float n=pf(u,6.,8),f2=pf(u+.6,90.,3);c=vec3(.29,.28,.265)*(.6+.35*h12(id+4.)+.42*n)*(.88+.24*f2);float gum=smoothstep(.86,.9,pn(u,46.));c*=1.-.55*gum;c=mix(vec3(.05),c,j);h=.6*j+.15*n+.12*f2+.04*h12(id);r=.70+.18*f2-.1*gum;
+  }else if(uL==12){ // pale face brick
+    vec2 g=u*vec2(8.,24.);float row=floor(g.y);g.x+=.5*mod(row,2.);vec2 id=vec2(mod(floor(g.x),8.),row);vec2 f=fract(g);vec2 e=min(f,1.-f)*vec2(.215,.0717);float wob=(pn(u,90.)-.5)*.005;float j=smoothstep(.003,.0075,min(e.x,e.y)+wob);
+    float t=h12(id+2.),t2=h12(id+9.),n=pf(u,40.,5);c=mix(vec3(.50,.485,.46),vec3(.66,.65,.62),t);c=mix(c,vec3(.40,.375,.35),step(.90,t2)*.6);c*=.80+.38*n;c*=1.-.22*smoothstep(.45,.8,pf(u+.2,3.,6));c=mix(vec3(.33,.32,.30)*(.8+.4*n),c,j);h=.5*j+.12*t*j+.2*n;r=.70+.14*n;
+  }else if(uL==13){ // smooth sandstone or terracotta blocks
+    vec2 g=u*vec2(3.,6.);float row=floor(g.y);g.x+=.5*mod(row,2.);vec2 id=vec2(mod(floor(g.x),3.),row);vec2 f=fract(g);vec2 e=min(f,1.-f)*vec2(1.2,.6);float j=smoothstep(.003,.010,min(e.x,e.y));float n=pf(u,6.,7),bed=pn2(u,vec2(3.,90.))*.6+pn2(u+.3,vec2(7.,210.))*.4,f2=pf(u+.5,70.,3);
+    c=vec3(.60,.585,.56)*(.78+.16*h12(id+3.)+.22*n+.10*bed);c*=.92+.16*f2;c*=1.-.30*smoothstep(.60,.82,pf(u+.7,4.,5));c=mix(c*.42,c,j);h=.5*j+.14*n+.10*bed+.08*f2;r=.74+.12*f2;
   }else { // tar paper rolls
     float g=u.y*4.;float id=floor(g),f=fract(g);float seam=smoothstep(.0,.02,f)*smoothstep(1.,.985,f);float n=pf(u,5.,7),f2=pf(u,120.,2);float wr=pow(pn2(u+vec2(n*.05),vec2(5.,60.)),3.);c=vec3(.052,.051,.052)*(.6+.8*n)*(.85+.3*f2);c=mix(c,vec3(.14,.135,.13),smoothstep(.55,.8,pf(u+.4,3.,5))*.55);c*=mix(.45,1.,seam);c*=.85+.25*h11(id);h=.35*seam+.15*f<1.?.35*seam+.2*f+.18*wr+.12*n:0.;r=.80-.22*smoothstep(.5,.7,n);
   }
@@ -88,6 +95,7 @@ export function buildTextures(renderer) {
   }
   renderer.setRenderTarget(null); tmp.dispose(); m.dispose();
   U.uTexA.value = A.texture; U.uTexB.value = B.texture;
+  bakeKit(renderer);
 }
 
 // Surface sampling shared by all solid materials. vM: x=layer(+.5 → use mesh uv), y=metalness, z=roughness scale, w=baked AO
@@ -97,6 +105,12 @@ const float TILE[${NLAYER}]=float[${NLAYER}](${TILE.map((x) => x.toFixed(2)).joi
 void sampleSurf(float layer,vec2 m,out vec3 alb,out float h,out vec2 nxy,out float r,out float ao){
   int li=int(layer+.01); vec2 u=m/TILE[li]; vec4 a=texture(uTexA,vec3(u,layer)),b=texture(uTexB,vec3(u,layer));
   vec2 u2=u*.217+vec2(.37,.11); vec4 a2=texture(uTexA,vec3(u2,layer));
+  alb=a.rgb*a.rgb; float l2=lum(a2.rgb*a2.rgb); float avg=lum(textureLod(uTexA,vec3(.5,.5,layer),9.).rgb); alb*=mix(1.,clamp(l2/max(avg*avg,1e-3),.5,1.6),.45);
+  h=a.a; nxy=b.xy*2.-1.; r=b.z; ao=b.w; }
+/* the same with gradients in metres given by the caller, for ray-marched walls whose positions jump from pixel to pixel */
+void sampleSurfG(float layer,vec2 m,vec2 gx,vec2 gy,out vec3 alb,out float h,out vec2 nxy,out float r,out float ao){
+  int li=int(layer+.01); float s=1./TILE[li]; vec2 u=m*s; gx*=s; gy*=s; vec4 a=textureGrad(uTexA,vec3(u,layer),gx,gy),b=textureGrad(uTexB,vec3(u,layer),gx,gy);
+  vec2 u2=u*.217+vec2(.37,.11); vec4 a2=textureGrad(uTexA,vec3(u2,layer),gx*.217,gy*.217);
   alb=a.rgb*a.rgb; float l2=lum(a2.rgb*a2.rgb); float avg=lum(textureLod(uTexA,vec3(.5,.5,layer),9.).rgb); alb*=mix(1.,clamp(l2/max(avg*avg,1e-3),.5,1.6),.45);
   h=a.a; nxy=b.xy*2.-1.; r=b.z; ao=b.w; }
 vec3 bumpN(vec3 n,vec3 p,vec2 uv,vec2 nxy){vec3 q1=dFdx(p),q2=dFdy(p);vec2 s1=dFdx(uv),s2=dFdy(uv);vec3 r1=cross(q2,n),r2=cross(n,q1);vec3 T=r1*s1.x+r2*s2.x,B=r1*s1.y+r2*s2.y;float d=max(dot(T,T),dot(B,B));if(d<1e-20)return n;float s=inversesqrt(d);

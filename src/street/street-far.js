@@ -7,6 +7,7 @@ import { HALF, BLOCK } from '../city/city.js';
 
 // The avenue behind the start of the dive (z +134 .. +1066) is only ever seen from 200 m and higher: party-wall blocks with busy roofs and lit shopfronts
 export function buildBehind(group, city) {
+  if (city.stream) return []; // the city fills these blocks itself now (src/city/blocks.js)
   const R = rng(3131), box = new Inst(), P = {}, prop = (k) => (P[k] = P[k] || new Inst()), G = {}; const shops = { p: [], c: [], i: [] }, fronts = [];
   { const g = new GB().set(L.WOOD, [.8, .72, .62]); g.lathe(0, 3.2, 0, [[1.75, 0], [1.75, 3.4]], 12); g.set(L.TAR, [.8, .8, .8]).lathe(0, 6.6, 0, [[1.95, 0], [.05, 1.5]], 12); g.set(L.RUST); for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) g.tube([x * 1.2, 0, z * 1.2], [x * 1.2, 3.2, z * 1.2], .09, .09, 4); g.box(-1.7, 3.0, -1.7, 1.7, 3.2, 1.7); G.tank = g.build(); }
   { const g = new GB().set(L.METAL, [.62, .63, .65], .5, 1.1); g.box(-1.5, .3, -1.1, 1.5, 1.9, 1.1); g.set(L.METAL, [.10, .10, .11], .3, 1.2); for (const x of [-.7, .7]) g.lathe(x, 1.9, 0, [[.55, 0], [.55, .12], [.1, .02]], 7); G.unit = g.build(); }

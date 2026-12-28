@@ -8,7 +8,7 @@ const TIPS = [['steer', 'Move the <kbd>mouse</kbd> to steer', (g) => g.steered >
 
 export function startGame({ Q, CAPTURE, canvas, renderer, cam, post, view, cast, live, still, resize, setScale, getScale }) {
   const world = new World(cast.city.solids), F = new Flight(world), C = new Chase(world), IN = new Input(canvas), iris = new Iris(renderer, post), hud = CAPTURE ? null : new Hud(), snd = new Sound(), S = F.S, bird = cast.falcon?.live, flock = cast.birds?.live;
-  const g = { F, C, IN, iris, world, snd, mode: 'title', t: 0, steered: 0, best: 0, tip: 0, blend: 0, script: null, S, take, fly, crash: 0 };
+  const g = { F, C, IN, flock, bird, iris, world, snd, mode: 'title', t: 0, steered: 0, best: 0, caught: 0, tip: 0, blend: 0, script: null, S, take, fly, crash: 0 };
   const pose = () => ({ t: 0, p: new THREE.Vector3(), q: new THREE.Quaternion(), fov: 60 }); let A = pose(), B = pose(); const from = new THREE.PerspectiveCamera(), v3 = new THREE.Vector3(), prevAim = new THREE.Vector3();
   // the camera between two displayed frames: the renderer asks for moments inside the shutter time
   view.fill = true; view.camera = (t, c) => { if (g.mode === 'title' || g.mode === 'shot') return cameraPose(t, c); const k = B.t > A.t ? Math.min(1.5, Math.max(-.5, (t - A.t) / (B.t - A.t))) : 1; c.position.lerpVectors(A.p, B.p, k); c.quaternion.slerpQuaternions(A.q, B.q, clamp(k)); c.fov = lerp(A.fov, B.fov, k); return c; };
@@ -24,7 +24,7 @@ export function startGame({ Q, CAPTURE, canvas, renderer, cam, post, view, cast,
   function fly(dt) {
     g.t += dt; const t = g.t; prevAim.copy(F.aim); const cmd = g.script ? g.script(t, F, dt) : IN.read(dt, F.aim); g.steered += prevAim.distanceTo(F.aim); bounds(dt); F.step(dt, cmd); react(); C.step(dt, t, F, cmd.back); const q = A; A = B; B = q; q.t = t; q.p.copy(C.p); q.q.copy(C.q); q.fov = C.fov;
     if (g.blend > 0) { g.blend = Math.max(0, g.blend - dt / 1.1); cameraPose(t, from); const k = smooth(0, 1, g.blend); q.p.lerp(from.position, k); q.q.slerp(from.quaternion, k); q.fov = lerp(q.fov, from.fov, k); }
-    bird?.step(t, dt, S); flock?.step(t, dt, S, world); if (!bird) U.uFalcon.value.copy(S.p); iris.step(dt); snd.update(dt, S, F.wall, false, bird?.beat); if (S.v > g.best) g.best = S.v;
+    bird?.step(t, dt, S); flock?.step(t, dt, S, world); if (flock && !F.sitting && !F.down) { const n = flock.strike(S.p, .8, S.vel); if (n) { g.caught += n; C.hit(.55); snd.hit(.45); hud?.say(g.caught === 1 ? 'First catch' : `${g.caught} caught`, 1.8); } } if (!bird) U.uFalcon.value.copy(S.p); iris.step(dt); snd.update(dt, S, F.wall, false, bird?.beat); if (S.v > g.best) g.best = S.v;
     if (g.crash) { g.crash += dt; hud?.black(smooth(.45, .95, g.crash)); if (g.crash > 1.15) { g.crash = 0; const w = findPerch(world, S.p); place(() => { if (w) F.sit(w.p, w.dir); else F.launch(v3.set(0, 120, -300), prevAim.set(0, 0, -1), 20); }); g.fade = 1; } } if (g.fade > 0) { g.fade = Math.max(0, g.fade - dt / .7); hud?.black(g.fade); }
   }
   // tools drive the game without a player: script(t, flight, dt) returns the command, frames are asked for one after another
