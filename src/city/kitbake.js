@@ -7,7 +7,7 @@ import { kitModules } from './kit.js';
 // and writes the module sizes and pane rectangles into a small float texture, one row per module:
 //   0 = W, H, panes, curtain wall?   1 = lowest and highest point, ground floor?, share of vision glass   2 = rib half width, height, spacing   3.. = pane x, y, w, h   11.. = pane z, kind, bays
 export const ZLO = -.55, ZSPAN = 1.75, KSIZE = 256, INFO_W = 19;
-export const KU = { uKA: { value: null }, uKB: { value: null }, uKC: { value: null }, uKI: { value: null }, uKit: { value: new THREE.Vector4(0, 0, 0, 0) } };
+export const KU = { uKA: { value: null }, uKB: { value: null }, uKC: { value: null }, uKI: { value: null }, uKV: { value: null }, uKit: { value: new THREE.Vector4(0, 0, 0, 0) } };
 
 const VS = `in vec4 aM; in vec3 color; in vec4 aP; out vec3 vN,vC; out float vZ; flat out vec4 vM; uniform vec2 uWH; uniform float uGlass;
 void main(){ vec4 p=instanceMatrix*vec4(position,1.); vN=normal; vC=uGlass>.5?vec3(0):color; vM=uGlass>.5?vec4(0,0,1,1):aM; vZ=p.z; gl_Position=vec4(p.xy/uWH*2.-1.,-p.z*.4,1.); }`;
@@ -34,6 +34,10 @@ export function bakeKit(renderer) {
     scene.clear(); solid.dispose(); glass?.dispose();
     const o = i * INFO_W * 4; info.set([k.W, k.H, k.panes.length, k.glass], o); info.set([k.lo, k.hi, k.base, k.vision], o + 4); info.set([...k.rib, 0], o + 8); k.panes.forEach(([x0, y0, x1, y1, z, kind, bays], j) => { info.set([x0, y0, x1 - x0, y1 - y0], o + (3 + j) * 4); info.set([z, kind, bays, 0], o + (11 + j) * 4); });
   });
+  // How much glass is left to see from the side: piers, ribs and reveals cover the panes. x, y = slope of the view across and up (s / (1 + s)), measured once by marching the relief
+  const V = new THREE.WebGLArrayRenderTarget(16, 16, n, { type: THREE.UnsignedByteType, format: THREE.RGBAFormat, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false, colorSpace: THREE.NoColorSpace });
+  const vu = { uKA: { value: T[0].texture }, uKC: { value: T[2].texture }, uK: { value: new THREE.Vector4() }, uL: { value: 0 }, uM: { value: new THREE.Vector2() } }, see = pass(`uniform sampler2DArray uKA,uKC; uniform vec4 uK; uniform float uL; uniform vec2 uM; out vec4 o; void main(){ vec2 s=min((gl_FragCoord.xy-.5)/15.,vec2(.965)); s=s/(1.-s); float g=0.,g0=0.,side=0.,lit=0.; for(int k=0;k<144;k++){ vec2 q=(vec2(mod(float(k),12.),floor(float(k)/12.))+.5)/12.; g0+=textureLod(uKC,vec3(q,uL),1.).b; float dz=(uK.w-uK.z)/56.; vec3 p=vec3(q*uK.xy,uK.w); float gl=0.; for(int i=0;i<57;i++){ float r=textureLod(uKA,vec3(p.xy/uK.xy,uL),0.).a*${ZSPAN.toFixed(3)}+(${ZLO}); if(p.z<=r+.004){ gl=textureLod(uKC,vec3(p.xy/uK.xy,uL),0.).b; if(p.z<r-1.4*dz){ side+=1.; gl=0.; if(p.z>uM.x&&s.x>s.y*.5)lit+=1.; } break; } p+=vec3(s*dz,-dz); } g+=gl; } o=vec4(g0>.5?min(g/g0,1.):1.,side/144.,lit/144.,1.); }`, vu, { name: 'kitsee' });
+  M.forEach((k, i) => { vu.uK.value.set(k.W, k.H, k.lo, k.hi); vu.uL.value = i; vu.uM.value.set(k.rib[1] - .012 - k.rib[2] * .0096, 0); draw(renderer, see, V, i); }); see.dispose(); KU.uKV.value = V.texture;
   const tex = new THREE.DataTexture(info, INFO_W, n, THREE.RGBAFormat, THREE.FloatType); tex.needsUpdate = true;
   renderer.setRenderTarget(null); G.dispose(); mat.dispose(); copy.dispose();
   KU.uKA.value = T[0].texture; KU.uKB.value = T[1].texture; KU.uKC.value = T[2].texture; KU.uKI.value = tex;

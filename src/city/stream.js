@@ -34,7 +34,7 @@ export class Block { constructor(i, j) { this.i = i; this.j = j; this.x0 = this.
 
 export class CityStream {
   constructor(group) {
-    this.group = group; this.solid = solidMat(); this.glass = glassMat(); this.facade = facadeMat(); this.core = coreMat(); this.blocks = new Map(); this.kinds = new Map(); this.tiers = []; this.R = 178; this.RG = 330; this.budget = 1.05e6; this.stat = { bays: 0, near: 0, trim: 0, blocks: 0, ms: 0, max: 0 };
+    this.group = group; this.solid = solidMat(); this.glass = glassMat(); this.facade = facadeMat(); this.core = coreMat(); this.blocks = new Map(); this.kinds = new Map(); this.tops = new Map(); this.tiers = []; this.max = 240; this.R = 240; this.RG = 390; this.force = -1; /* set by tests: fixed range */ this.budget = 1.05e6; this.stat = { bays: 0, near: 0, trim: 0, blocks: 0, ms: 0, max: 0 };
     this.kit = kitModules(); this.pools = this.kit.map((k) => { const p = new Pool('bay-' + k.name, k.pg ? [k.geo, k.pg] : [k.geo], [this.solid, this.glass], 512); p.meshes.forEach((m, i) => { m.renderOrder = i ? .5 : -1; group.add(m); }); return p; });
     this.free = []; this.near = []; this.nearN = 0; this.at = new THREE.Vector3(1e9, 0, 0); this.dir = new THREE.Vector3(); this.far = new THREE.Vector3(1e9, 0, 0); this.fdir = new THREE.Vector3(); this.list = new THREE.Vector3(1e9, 0, 0); this.casters = []; this.vis = []; this.want = []; KU.uKit.value.set(0, 0, 420, 0);
   }
@@ -42,10 +42,13 @@ export class CityStream {
   block(x, z) { const k = CityStream.key(x, z); let b = this.blocks.get(k); if (!b) this.blocks.set(k, b = new Block(Math.floor(x / COL), Math.floor(-z / BLOCK))); return b; }
   // a kind of trim or furniture. near: distance up to which geo is drawn; lite: its twin from there up to far
   kind(name, geo, { near = 400, lite = null, far = near, mat = this.solid, order = -1 } = {}) { const mk = (g, s) => { const p = new Pool(name + s, [g], [mat], 64); p.meshes[0].renderOrder = order; this.group.add(p.meshes[0]); return p; }; this.kinds.set(name, { name, a: mk(geo, ''), b: lite ? mk(lite, '-lite') : null, near, far: lite ? far : near }); }
+  // tops that make the skyline: always there, one draw per kind
+  sky(name, M, a, t) { let l = this.tops.get(name); if (!l) this.tops.set(name, l = new Inst()); l.add(M, a, t); }
   tier(t) { const b = this.block((t.x0 + t.x1) / 2, (t.z0 + t.z1) / 2); t.chunks = null; b.tiers.push(t); b.fit(t); this.tiers.push(t); return t; }
 
   // ---------------------------------------------------------------- flat walls: one box per tier, grouped 5 x 5 blocks
-  build() {
+  build(shapes) {
+    for (const [n, l] of this.tops) shapes[n].forEach((g, i) => { const m = l.mesh(g, i ? this.glass : this.solid, (i ? 'glass-' : '') + n); m.renderOrder = i ? .5 : -1; this.group.add(m); });
     const groups = new Map(); for (const t of this.tiers) { const k = Math.floor((t.x0 + t.x1) / 2 / (COL * 5)) * 1000 + Math.floor((t.z0 + t.z1) / 2 / (BLOCK * 5)); let g = groups.get(k); if (!g) groups.set(k, g = []); g.push(t); }
     const cube = new THREE.BoxGeometry(1, 1, 1); this.walls = []; const m4 = new THREE.Matrix4();
     for (const G of groups.values()) { const n = G.length, geo = cube.clone(), at = (k) => new Float32Array(n * k), aI = at(4), aT = at(4), aS = at(4), aG = at(4), aR = at(4), box = { x0: 1e9, y0: 0, z0: 1e9, x1: -1e9, y1: 0, z1: -1e9 }, big = new THREE.InstancedMesh(geo, this.facade, n), core = new THREE.InstancedMesh(cube, this.core, n);
@@ -80,7 +83,7 @@ export class CityStream {
     const t0 = performance.now(), e = cam.matrixWorld.elements, dx = -e[8], dy = -e[9], dz = -e[10]; if (this.casters.length) { for (const m of this.casters) { m.visible = false; } this.casters.length = 0; }
     { const a = cam.projectionMatrix.elements, v = cam.matrixWorldInverse.elements, M = T4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).elements; void a; void v; let o = 0; for (const [r, s] of PL) { let l = 0; for (let i = 0; i < 4; i++) { Q.F[o + i] = M[3 + i * 4] + s * M[r + i * 4]; if (i < 3) l += Q.F[o + i] ** 2; } l = 1 / Math.sqrt(l); for (let i = 0; i < 4; i++) Q.F[o + i] *= l; o += 4; } }
     const cut = this.at.distanceToSquared(p) > 2500; if (cut || this.list.distanceToSquared(p) > 300) this.relist(p);
-    if (cut || this.at.distanceToSquared(p) > 1.4 || this.dir.x * dx + this.dir.y * dy + this.dir.z * dz < .9994) { for (let k = 0; k < (cut ? 5 : 1); k++) { const tris = this.bays(p), f = Math.sqrt(this.budget / Math.max(tris, 1)), R = Math.min(178, Math.max(80, this.R * (f < 1 ? Math.max(f, cut ? .6 : .97) : Math.min(f, cut ? 1.3 : 1.01)))); const same = Math.abs(R - this.R) < .5; this.R = R; this.RG = R * 1.85; if (cut) this.relist(p); if (same) break; } if (cut) this.bays(p); this.at.copy(p); this.dir.set(dx, dy, dz); KU.uKit.value.x = this.R; KU.uKit.value.y = this.RG; }
+    if (cut || this.at.distanceToSquared(p) > 1.4 || this.dir.x * dx + this.dir.y * dy + this.dir.z * dz < .9994) { for (let k = 0; k < (cut ? 5 : 1); k++) { const tris = this.bays(p), f = Math.sqrt(this.budget / Math.max(tris, 1)), R = this.force >= 0 ? this.force : Math.min(this.max, Math.max(80, this.R * (f < 1 ? Math.max(f, cut ? .6 : .97) : Math.min(f, cut ? 1.3 : 1.01)))); const same = Math.abs(R - this.R) < .5; this.R = R; this.RG = this.force >= 0 ? R : R * 1.62; if (cut) this.relist(p); if (same) break; } if (cut) this.bays(p); this.at.copy(p); this.dir.set(dx, dy, dz); KU.uKit.value.x = this.R; KU.uKit.value.y = this.RG; }
     else { let n = 0; for (let i = 0; i < this.nearN && n < 24; i++) if (!this.near[i].A) { this.fill(this.near[i]); n++; } }
     if (cut || this.far.distanceToSquared(p) > 36 || this.fdir.x * dx + this.fdir.y * dy + this.fdir.z * dz < .9985) { this.trim(p); this.far.copy(p); this.fdir.set(dx, dy, dz); for (const w of this.walls) { w.d = dBox(w.box, p.x, p.y, p.z); } this.walls.sort((a, b) => a.d - b.d).forEach((w, i) => { w.big.renderOrder = 1 + i * .01; w.core.renderOrder = -3 + i * .01; }); }
     else { let best = null, bd = this.reach + 80; for (const b of this.blocks.values()) if (!b.ready && b.d < bd) { bd = b.d; best = b; } if (best) this.finish(best); }

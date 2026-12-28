@@ -9,6 +9,7 @@ import { roofParts, trimParts } from './parts.js';
 import { CityStream } from './stream.js';
 import { Builder, buildBlocks } from './blocks.js';
 import { buildAds } from './ads.js';
+import { landmarkParts } from './landmarks.js';
 import { FU } from './facade.js';
 import { HALF, WALK, BLOCK } from './layout.js';
 export { HALF, WALK, BLOCK };
@@ -106,7 +107,11 @@ export function buildCity() {
     });
     // art deco crown
     const top = b.tiers[b.tiers.length - 1]; const xs = s * (HALF + top[2]), xb = s * (HALF + DEPTH - top[3]); const x0 = Math.min(xs, xb), x1 = Math.max(xs, xb), z0 = b.z[0] + top[4], z1 = b.z[1] - top[4], y = top[1];
-    if (b.name === 'L0a') { const prof = [[0, 0], [0, 4], [-1.5, 6], [-4.2, 26], [-4.8, 26], [-4.8, 34], [-5.4, 36], [-7, 52]]; ringBoxes(x0 + 1.5, z0 + 1.5, x1 - 1.5, z1 - 1.5, y, prof, { seed }, crowns); solids.set(L.COPPER, [1, 1, 1], .25).ring(x0 + 1.5, z0 + 1.5, x1 - 1.5, z1 - 1.5, y, prof); seams(x0 + 1.5, z0 + 1.5, x1 - 1.5, z1 - 1.5, y, [[-1.5, 6], [-4.2, 26]], .8); seams(x0 + 1.5, z0 + 1.5, x1 - 1.5, z1 - 1.5, y, [[-5.4, 36], [-7, 52]], .8); const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2; solids.set(L.METAL, [.6, .6, .6], .9).tube([cx, y + 48, cz], [cx, y + 92, cz], .6, .07, 10); ringBoxes(cx, cz, cx, cz, y, [[.6, 48], [.35, 70], [.16, 86]], { seed }, crowns);
+    if (b.name === 'L0a') { /* copper lantern: it narrows from the oblong tower to a point, so both half widths are given at every height */
+      const X = (x0 + x1) / 2, Z = (z0 + z1) / 2, a = (x1 - x0) / 2 - 1.5, c = (z1 - z0) / 2 - 1.5, lv = [[a, c, 0], [a, c, 4], [a * .8, c * .8, 6], [a * .44, c * .36, 26], [a * .37, c * .30, 26], [a * .37, c * .30, 34], [a * .30, c * .23, 36], [.3, .3, 52]], at = ([hx, hz, h], k) => [X + [-hx, hx, hx, -hx][k], y + h, Z + [hz, hz, -hz, -hz][k]]; solids.set(L.COPPER, [1, 1, 1], .25);
+      for (let k = 0; k < lv.length - 1; k++) { const A = lv[k], B = lv[k + 1]; for (let q = 0; q < 4; q++) solids.quad(at(A, q), at(A, (q + 1) % 4), at(B, (q + 1) % 4), at(B, q)); if (B[2] - A[2] > 15) for (let q = 0; q < 4; q++) { const n = Math.max(2, Math.round(Math.hypot(at(A, q)[0] - at(A, (q + 1) % 4)[0], at(A, q)[2] - at(A, (q + 1) % 4)[2]) / 1.1)), mix = (P, Q, t) => P.map((v, i) => v + (Q[i] - v) * t); for (let r = 0; r <= n; r++) solids.tube(mix(at(A, q), at(A, (q + 1) % 4), r / n), mix(at(B, q), at(B, (q + 1) % 4), r / n), .09, .05, 4, false); }
+        const m = Math.max(1, Math.ceil((A[0] - B[0]) / .8)); if (B[2] > A[2]) for (let r = 0; r < m; r++) { const t = (r + .5) / m, hx = A[0] + (B[0] - A[0]) * t, hz = A[1] + (B[1] - A[1]) * t; crowns.push({ min: [X - hx, y + A[2] + (B[2] - A[2]) * r / m, Z - hz], max: [X + hx, y + A[2] + (B[2] - A[2]) * (r + 1) / m, Z + hz], style: 1, seed, rim: 0, thin: true }); } }
+      const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2; solids.set(L.METAL, [.6, .6, .6], .9).tube([cx, y + 48, cz], [cx, y + 92, cz], .6, .07, 10); ringBoxes(cx, cz, cx, cz, y, [[.6, 48], [.35, 70], [.16, 86]], { seed }, crowns);
       for (const [fx, fz] of [[x0 + 1, z0 + 1], [x1 - 1, z0 + 1], [x0 + 1, z1 - 1], [x1 - 1, z1 - 1]]) { solids.set(L.LIME, tint).box(fx - .8, y, fz - .8, fx + .8, y + 7, fz + .8).box(fx - .5, y + 7, fz - .5, fx + .5, y + 9.5, fz + .5); ringBoxes(fx, fz, fx, fz, y, [[.8, 0], [.8, 7], [.5, 7], [.5, 9.5]], { seed }, crowns); } }
     if (b.name === 'R1a') { const prof = [[0, 0], [0, 3], [-5, 14], [-5.4, 14], [-5.4, 18], [-7, 25]]; ringBoxes(x0 + 1, z0 + 1, x1 - 1, z1 - 1, y, prof, { seed }, crowns); solids.set(L.COPPER, [1, 1, 1], .25).ring(x0 + 1, z0 + 1, x1 - 1, z1 - 1, y, prof); seams(x0 + 1, z0 + 1, x1 - 1, z1 - 1, y, [[0, 3], [-5, 14]], .85); seams(x0 + 1, z0 + 1, x1 - 1, z1 - 1, y, [[-5.4, 18], [-7, 25]], .85); }
   });
@@ -154,6 +159,8 @@ export function buildCity() {
 
   // ---------------------------------------------------------------- the rest of the city: data now, dressing when the camera comes near (lots.js, blocks.js, stream.js)
   const massing = []; FU.uAds.value = buildAds(); const builder = new Builder(stream, massing, crowns); buildBlocks(builder);
+  // roof steam near the main street, the same number of plumes as ever so that the ones in the street keep their shapes
+  { const near = massing.filter((b) => b.max[1] > 26 && b.max[1] < 420 && Math.abs(b.min[0]) < 520 && b.min[2] > -900 && b.max[0] - b.min[0] < 26 && b.max[1] - b.min[1] < 9).sort((a, b) => (a.seed * 7919) % 1 - (b.seed * 7919) % 1).slice(0, 98); for (const b of near) steam.push({ p: [(b.min[0] + b.max[0]) / 2, b.max[1] + 1, (b.min[2] + b.max[2]) / 2], size: 2.2, rate: 1, kind: 1 }); }
   // across the water: a low, hazy far shore so the city never just stops
   for (let i = 0; i < 900; i++) { const side = i % 3 === 0 ? (R() < .5 ? -1 : 1) : 0; const far = R(); const X = side ? side * (4300 + far * 2600) : (R() * 2 - 1) * 6200, Z = side ? 900 - R() * 7600 : -6500 - far * 2200; const tall = R() < .035; const h = tall ? 90 + R() * 130 : 14 + far * 46 + R() * 34, w = tall ? 34 + R() * 26 : 60 + R() * 190, d = tall ? 34 + R() * 26 : 60 + R() * 120; core2.add(M4(X, h / 2, Z, 0, w, h, d), [tall && R() < .5 ? 0 : 1 + (R() < .5), 0, R(), 0], [.7 + R() * .2, .68 + R() * .18, .62 + R() * .2, 1]); }
   // ---------------------------------------------------------------- assemble
@@ -164,11 +171,11 @@ export function buildCity() {
     const g = solids.build(), I = g.index.array, P = g.attributes.position.array, bin = new Map(); for (let i = 0; i < I.length; i += 3) { const k = Math.floor(P[I[i] * 3 + 2] / BLOCK); if (!bin.has(k)) bin.set(k, []); bin.get(k).push(I[i], I[i + 1], I[i + 2]); }
     for (const t of bin.values()) { const q = new THREE.BufferGeometry(); for (const k in g.attributes) q.setAttribute(k, g.attributes[k]); q.setIndex(t); const box = new THREE.Box3(), v = new THREE.Vector3(); for (const i of t) box.expandByPoint(v.fromArray(P, i * 3)); q.boundingBox = box; q.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); const m = new THREE.Mesh(q, solid); m.name = 'hero'; m.renderOrder = -1; group.add(m); } }
   const K = (n, near, o = {}) => stream.kind(n, roofGeo[n], { near, ...o }), T = trimParts();
-  K('tower', 85, { lite: roofGeo.towerL, far: 950 }); K('hvac', 75, { lite: roofGeo.hvacL, far: 520 }); for (const k of ['fire', 'fireF']) K(k, 62, { lite: roofGeo[k + 'L'], far: 330, mat: dbl }); K('ac', 60, { lite: roofGeo.acL, far: 260 }); K('crPyr', 420, { lite: roofGeo.crPyrL, far: 1e5 }); K('crWedge', 1e5); K('crMast', 1e5);
+  K('tower', 85, { lite: roofGeo.towerL, far: 950 }); K('hvac', 75, { lite: roofGeo.hvacL, far: 520 }); for (const k of ['fire', 'fireF']) K(k, 62, { lite: roofGeo[k + 'L'], far: 330, mat: dbl }); K('ac', 60, { lite: roofGeo.acL, far: 260 }); 
   for (const [k, d] of Object.entries({ bulk: 700, duct: 420, vent: 240, antenna: 300, bmu: 900, rig: 700, dentilC: 260, dentilL: 260, chimney: 480, skylight: 420, pipes: 300, walk: 260, cooling: 620, cond: 260, stoop: 260, canopy: 260 })) K(k, d, k === 'rig' ? { mat: dbl } : {});
   for (const [k, d] of Object.entries({ parM: 1000, parG: 1000, parS: 700, corB: 500, corBq: 500, corT: 400, corTq: 400, corS: 400, corSq: 400, bandM: 350, bandG: 300, pierM: 1000, pierG: 700, dentil: 200, bracket: 200 })) stream.kind(k, T[k], { near: d });
   for (const k in props) { const l = props[k]; hold(l.mesh(roofGeo[k], k.startsWith('fire') || k === 'rig' ? dbl : solid, k)); for (let i = 0; i < l.n; i++) { const M = new THREE.Matrix4().fromArray(l.m, i * 16); stream.block(l.m[i * 16 + 12], l.m[i * 16 + 14]).put(k, M, l.a.slice(i * 4, i * 4 + 4), l.t.slice(i * 4, i * 4 + 4)); } }
-  stream.build(); stream.casters = casters;
+  stream.build({ ...landmarkParts(), crPyr: [roofGeo.crPyr], crWedge: [roofGeo.crWedge], crMast: [roofGeo.crMast] }); stream.casters = casters;
 
   { const river = new GB(); const X = 2785, Z0 = 640, Z1 = -4945, F = 15000, y = .35; for (const [a, b, c, d] of [[-F, F, -F, Z1], [-F, F, Z0, F], [-F, -X, Z1, Z0], [X, F, Z1, Z0]]) river.quad([a, y, d], [b, y, d], [b, y, c], [a, y, c], [0, 1, 0]); const m = new THREE.Mesh(river.build(), riverMat()); m.frustumCulled = false; group.add(m); }
   const hero = boxes.slice(); hero.forEach((b) => { b.rim = b.style < .5 ? 1.5 : 1.22; }); /* height of the parapet above the roof, .38 m thick */ { const d = (b) => Math.hypot((b.min[0] + b.max[0]) / 2, (b.min[2] + b.max[2]) / 2 + 60); boxes.push(...massing.filter((b) => d(b) < 260).sort((a, b) => d(a) - d(b)).slice(0, MAX_BOX - boxes.length)); } // hero volumes first, then the nearest others

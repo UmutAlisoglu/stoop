@@ -5,6 +5,7 @@ import { EXTENT } from './layout.js';
 import { ID, BLANK } from './kit.js';
 import { RIMS } from './parts.js';
 import { crownBoxes } from './crowns.js';
+import { LANDMARK } from './landmarks.js';
 import { lotsOf, massing, blockRect, hash, GLASS_STYLE, HERO_BACK, HERO_ROWS } from './lots.js';
 
 // Turns the lots of lots.js into buildings: works out which walls are fronts, party walls or rear walls, chooses materials, and dresses
@@ -41,7 +42,15 @@ export class Builder {
   tier(b, x0, x1, y0, y1, z0, z1, o) { const t = this.s.tier({ x0, x1, y0, y1, z0, z1, seed: o.seed, layer: o.layer, tint: o.tint, glass: o.glass ? 1 : 0, sides: o.sides, base: o.base || [-1, -1, -1, -1], gh: o.gh || 0, roof: o.roof ?? 1, rear: o.rear, par: o.par || null }); this.solids.push({ min: [x0, y0, z0], max: [x1, y1, z1], style: o.glass ? 0 : 1, seed: o.seed, rim: o.par ? RIMS[o.par] : 0 }); b.fit({ x0, x1, y0, y1: y1 + 8, z0, z1 }); return t; }
   block(i, j) { const lots = lotsOf(i, j), B = blockRect(i, j), b = this.s.block((B.x0 + B.x1) / 2, (B.z0 + B.z1) / 2); if (!lots.length) return; const made = lots.map((l) => this.house(b, l, lots, B, i, j)); b.make = (q) => { for (const m of made) this.dress(q, m); }; }
 
+  // a building with its own plan (landmarks.js), dressed like the others
+  landmark(b, l) { const s = this, m = { l, st: l.style, glass: false, P: null, face: [2, 2, 2, 2], nh: [0, 0, 0, 0], T: [], roof: 4, tower: true, R: Math.floor(l.seed * 1e9), front: ID[l.style], landmark: 1 }; this.count++;
+    LANDMARK[l.landmark](l, { set mat(q) { m.st = q.st; m.front = ID[q.st]; m.P = { layer: q.layer, tint: q.tint, trim: q.trim, cor: q.trim, rear: [...q.tint, q.layer] }; },
+      add(x0, x1, y0, y1, z0, z1, sides, base, par) { s.tier(b, x0, x1, y0, y1, z0, z1, { seed: l.seed, layer: m.P.layer, tint: m.P.tint, rear: m.P.rear, glass: 0, sides, base, gh: base[0] >= 0 || base[1] >= 0 ? 5.2 : 0, roof: 4, par }); m.T.push({ y0, y1, x0, x1, z0, z1, sides, base, last: false, par }); },
+      top(kind, x, y, z, a) { s.s.sky(kind, M4(x, y, z, a), [7, 3, l.seed, 1], [1, 1, 1, 0]); }, hit(q) { s.crowns.push(q); }, solid(x0, x1, y0, y1, z0, z1, rim) { s.solids.push({ min: [x0, y0, z0], max: [x1, y1, z1], style: 1, seed: l.seed, rim }); },
+      hip(x, y, z, w, h, d) { s.s.sky('crPyr', M4(x, y, z, 0, w, h, d), [L.COPPER, 1, l.seed, 0], [1, 1, 1, 0]); crownBoxes('crPyr', x, y, z, w, h, d, { seed: l.seed }, s.crowns); }, wedge(x, y, z, w, h, d, c, layer) { s.s.sky('crWedge', M4(x, y, z, 0, w, h, d), [layer, 1, l.seed, 0], [...c, 0]); crownBoxes('crWedge', x, y, z, w, h, d, { seed: l.seed }, s.crowns); } }); return m; }
+
   house(b, l, lots, B, i, j) {
+    if (l.landmark) return this.landmark(b, l);
     const R = rng(Math.floor(l.seed * 9e6) + 17), st = l.style, glass = GLASS_STYLE.has(st), P = palette(st, R), T = l.tiers || massing(l).tiers, top = T[T.length - 1], N = [l.x1, l.x0, l.z1, l.z0], E = [B.x1, B.x0, B.z1, B.z0], hero = i >= -1 && i <= 0 && j >= HERO_ROWS[0] && j <= HERO_ROWS[1]; this.count++;
     // what each side of the lot looks at: 2 street, 1 yard or gap, 0 a neighbour standing right against it (nh = its height)
     const nh = [0, 0, 0, 0], face = DIR.map(([dx], s) => { if (Math.abs(N[s] - E[s]) < .5 && !(hero && Math.abs(E[s]) === HERO_BACK)) return 2; let k = 1; for (const o of lots) { if (o === l) continue; const gap = s === 0 ? o.x0 - l.x1 : s === 1 ? l.x0 - o.x1 : s === 2 ? o.z0 - l.z1 : l.z0 - o.z1, ov = dx ? Math.min(o.z1, l.z1) - Math.max(o.z0, l.z0) : Math.min(o.x1, l.x1) - Math.max(o.x0, l.x0); if (gap > -.2 && gap < .6 && ov > 2) { k = 0; nh[s] = Math.max(nh[s], o.h); } } return k; });
@@ -59,12 +68,12 @@ export class Builder {
     return m; }
 
   // tops of the tall ones
-  crown(b, m, R) { const { l, st, glass, P, top } = m, w = top.x1 - top.x0, d = top.z1 - top.z0, cx = (top.x0 + top.x1) / 2, cz = (top.z0 + top.z1) / 2, k = R(), q = { seed: l.seed, layer: P.layer, tint: P.tint, rear: P.rear, glass, roof: 1 }; m.crown = [];
+  crown(b, m, R) { const { l, st, glass, P, top } = m, w = top.x1 - top.x0, d = top.z1 - top.z0, cx = (top.x0 + top.x1) / 2, cz = (top.z0 + top.z1) / 2, k = R(), q = { seed: l.seed, layer: P.layer, tint: P.tint, rear: P.rear, glass, roof: 1 }; 
     const step = (n, k0, f, sid, par) => { let a = top.x0, c = top.x1, e = top.z0, g = top.z1, y = top.y; for (let i = 0; i < n; i++) { const s = Math.min(c - a, g - e), o = Math.max(1.2, s * k0); if (s - 2 * o < 5) break; a += o; c -= o; e += o; g -= o; const h = f * (n - i > 1 ? 3 : 2); this.tier(b, a, c, y, y + h, e, g, { ...q, sides: [sid, sid, sid, sid], par }); m.T.push({ y0: y, y1: y + h, x0: a, x1: c, z0: e, z1: g, sides: [sid, sid, sid, sid], base: [-1, -1, -1, -1], last: true, par }); y += h; } return { a, c, e, g, y }; };
-    const put = (kind, x, y, z, sx, sy, sz, col, layer = L.COPPER) => { crownBoxes(kind, x, y, z, sx, sy, sz, { seed: l.seed, style: glass ? 0 : 1 }, this.crowns); m.crown.push([kind, x, y, z, sx, sy, sz, col, layer]); b.fit({ x0: x - sx / 2, x1: x + sx / 2, y0: y, y1: y + sy, z0: z - sz / 2, z1: z + sz / 2 }); };
-    if (glass) { if (k < .30) { put('crWedge', cx, top.y, cz, w - .1, 12 + R() * 22, d - .1, [.42, .45, .5], L.METAL); return 1; } if (k < .55) { const h = 40 + 50 * R(); put('crMast', cx + (R() - .5) * w * .2, top.y + 4, cz, 1.6, h, 1.6, [1, 1, 1], L.METAL); } return 0; }
+    const put = (kind, x, y, z, sx, sy, sz, col, layer = L.COPPER) => { crownBoxes(kind, x, y, z, sx, sy, sz, { seed: l.seed, style: glass ? 0 : 1 }, this.crowns); this.s.sky(kind, M4(x, y, z, 0, sx, sy, sz), [layer, 1, l.seed, 0], [...col, 0]); b.fit({ x0: x - sx / 2, x1: x + sx / 2, y0: y, y1: y + sy, z0: z - sz / 2, z1: z + sz / 2 }); };
+    if (glass) { if (k < .30) { put('crWedge', cx, top.y, cz, w - .1, 12 + R() * 22, d - .1, [.42, .45, .5], L.METAL); return 1; } if (k < .42) { const h = 40 + 50 * R(); put('crMast', cx + (R() - .5) * w * .2, top.y + 4, cz, 1.6, h, 1.6, [1, 1, 1], L.METAL); } return 0; }
     if (st === 'deco' || st === 'granite' || st === 'pomo') { const s = k < .8 ? step(2 + Math.floor(R() * 2), .13 + .07 * R(), l.h > 60 ? (st === 'deco' ? 3.7 : st === 'pomo' ? 3.95 : 4) : 3.7, m.front, 'parM') : { a: top.x0 + 1, c: top.x1 - 1, e: top.z0 + 1, g: top.z1 - 1, y: top.y }, sw = s.c - s.a, sd = s.g - s.e, q2 = R();
-      if (q2 < .52 || k >= .8) put('crPyr', (s.a + s.c) / 2, s.y, (s.e + s.g) / 2, sw - .9, Math.min(sw, sd) * (.75 + R() * .9), sd - .9, R() < .6 ? [1, 1, 1] : [.42, .44, .48], R() < .75 ? L.COPPER : L.TAR); if (q2 > .45 && l.h > 170) put('crMast', (s.a + s.c) / 2, s.y + (q2 < .52 ? Math.min(sw, sd) * .8 : 0), (s.e + s.g) / 2, 1.5, 26 + R() * 40, 1.5, [1, 1, 1], L.METAL); return 1; }
+      if (q2 < .52 || k >= .8) put('crPyr', (s.a + s.c) / 2, s.y, (s.e + s.g) / 2, sw - .9, Math.min(sw, sd) * (.75 + R() * .9), sd - .9, R() < .6 ? [1, 1, 1] : [.42, .44, .48], R() < .75 ? L.COPPER : L.TAR); if (q2 > .70 && l.h > 170) put('crMast', (s.a + s.c) / 2, s.y + (q2 < .52 ? Math.min(sw, sd) * .8 : 0), (s.e + s.g) / 2, 1.5, 26 + R() * 40, 1.5, [1, 1, 1], L.METAL); return 1; }
     return 0; }
 
   // ---------------------------------------------------------------- trim and furniture, when the block comes near
@@ -77,8 +86,7 @@ export class Builder {
         if (t.base[s] >= 0 && t.base[s] < BLANK && face[s] === 2 && st !== 'garage') b.put(glass ? 'bandG' : 'bandM', M(5.05), [P.trim[0], 1, seed, 0], glass ? white : [P.trim[1], P.trim[2], P.trim[3], 0]);
         const left = [3, 2, 0, 1][s]; /* the side around the left end of this one */ if (!t.box && PIER.has(st) && (street[s] || street[left])) b.put(glass ? 'pierG' : 'pierM', M4(corner[s][0], t.y0, corner[s][1], ANG[s], 1, t.y1 - t.y0 - (glass ? 0 : .05), 1), [0, 0, seed, 0], glass ? white : aT); }
       if (!t.box) this.roof(b, m, t, up, R); }
-    for (const [kind, x, y, z, sx, sy, sz, c, layer] of m.crown || []) b.put(kind, M4(x, y, z, 0, sx, sy, sz), [layer, 1, seed, 0], [...c, 0]);
-    this.street(b, m, R); }
+    if (!m.landmark) this.street(b, m, R); }
   // roof furniture: never through a bulkhead or an upper tier
   roof(b, m, t, up, R) {
     const { st, glass } = m, w = t.x1 - t.x0, d = t.z1 - t.z0, y = t.y1, used = up.map((o) => [o.x0, o.x1, o.z0, o.z1]), Q4 = () => Math.floor(R() * 4) * Math.PI / 2, free = (x, z, r) => { if (x - r < t.x0 + .7 || x + r > t.x1 - .7 || z - r < t.z0 + .7 || z + r > t.z1 - .7) return false; for (const u of used) if (x + r > u[0] && x - r < u[1] && z + r > u[2] && z - r < u[3]) return false; return true; };

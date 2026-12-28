@@ -24,7 +24,7 @@ void main(){
   p=instanceMatrix*p; n=im*(n/vec3(dot(im[0],im[0]),dot(im[1],im[1]),dot(im[2],im[2]))); vSeed=aI.z;
   if(aM.x<-1.5){ vM.x=aI.x; vC*=mix(vec3(1),aT.rgb,aI.y); } else if(color.r<0.)vC=color.g*accent(aI.xz); else vC*=aT.rgb; if(aM.x>-1.5&&aM.x<-.5)vM.x=-aT.w; /* -1: masonry of the building, -2: its trim */
   /* a rib is lit from the side only where it stands clear of the shadow of the one before it. The main street has that in its shadow map (aI.w > 0) */
-  if(aO.w<-.5&&aI.w<0.&&abs(normal.x)>.5){ vec3 T=normalize(im[0]),N=normalize(im[2]); vSun=(position.z-aO.z+.045+aO.x*max(dot(uSunDir,N),0.)/max(abs(dot(uSunDir,T)),.02))/.05; }
+  if(aO.w<-.5&&aI.w<0.&&abs(normal.x)>.5){ vec3 T=normalize(im[0]),N=normalize(im[2]); vSun=(position.z-aO.z+.012+aO.x*max(dot(uSunDir,N),0.)/max(abs(dot(uSunDir,T)),.02))/.02; }
   #endif
   vec4 w=modelMatrix*p; vN=normalize(mat3(modelMatrix)*n); vP=w.xyz; vU=uv; vAO=aM.w;
   vCur=uVP*w;
@@ -123,8 +123,9 @@ void glassBody(vec3 P,vec3 ng,vec3 rd,vec2 uv,vec4 I,vec4 T4,vec4 Pn,vec3 Lp,vec
   float nv=max(dot(n,-rd),.0); f0=curtain>.5?T4.rgb*.36+.07:vec3(.06); F=f0+(1.-f0)*pow(1.-nv,5.);
   float grime=vn2(vec2(Lp.x*2.7+I.x*3.1,Lp.y*.12+I.y*1.1+I.z*9.))*.6+.4*vn2(P.zy*3.); float edge=1.-smoothstep(.0,.07,min(min(uv.x,1.-uv.x)*Pn.x,min(uv.y,1.-uv.y)*Pn.y)); dirt=mix(sat(smoothstep(.45,.95,grime)*.55+edge*.35),.18,far);
   rough=mix(.018,.10,dirt);
-  float lit=0.; bool store=Pn.z>1.5&&Pn.z<2.5,lobby=Pn.z>3.5;
+  float lit=0.; bool store=Pn.z>1.5&&Pn.z<2.5,lobby=Pn.z>3.5&&Pn.z<4.5;
   if(Pn.z>.5&&Pn.z<1.5){ body=T4.rgb*T4.rgb*.055*ambient(P,ng)/PI; }
+  else if(Pn.z>4.5)body=vec3(1.,.74,.40)*(.75+.35*uv.y+.4*paneId); /* floodlit from inside: crowns and clocks */
   else {
     float nb=Pn.w; float bay=floor(I.x/nb),W=Dm.x*abs(I.w); float seed=h13(vec3(bay,I.y,floor(I.z*991.)))+.013; vec3 dim=vec3(W*nb,Dm.y*(curtain>.5?3.9:3.6)-.45,4.2+3.*h11(seed*7.)); if(store)dim.y=4.4; if(lobby)dim=vec3(W*nb,Dm.y*4.7,8.5);
     vec3 o=vec3(Lp.x+mod(I.x,nb)*W,clamp(Lp.y-.15,.02,dim.y-.02),0.); float litP=Pn.z>1.5?.97:.50+.16*sin(I.z*40.); 

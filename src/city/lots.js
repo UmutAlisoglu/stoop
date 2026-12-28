@@ -17,7 +17,7 @@ export function blockRect(i, j) { const m = i < 0 ? -1 - i : i; let a = m ? COL 
 export const hash = (a, b = 0, c = 0) => { let h = Math.imul(a | 0, 374761393) ^ Math.imul(b | 0, 668265263) ^ Math.imul(c | 0, 1274126177); h = Math.imul(h ^ (h >>> 13), 1103515245); return (h ^ (h >>> 16)) >>> 0; };
 
 // ---------------------------------------------------------------- districts
-const CORES = [[0, -60, 900, 1], [-1450, -760, 380, .74], [240, -4150, 560, .95], [1780, -1980, 330, .56], [-900, 420, 260, .42], [1250, 250, 300, .45], [-1900, -3300, 280, .42]];
+const CORES = [[0, -60, 900, 1], [-1450, -760, 380, .74], [240, -4150, 560, .95], [1780, -1980, 330, .56], [-900, 420, 260, .42], [1250, 250, 300, .45], [-1900, -3300, 280, .42], [-460, -1700, 420, .86], [640, -2300, 380, .84], [-780, -3000, 320, .72], [1180, -900, 330, .74], [-1350, -1750, 260, .6]];
 const g2 = (x, z, [a, b, s, k]) => k * Math.exp(-((x - a) ** 2 + (z - b) ** 2) / (s * s));
 const noise = (x, z) => { const f = (a, b) => (hash(a, b, 77) & 65535) / 65535, X = Math.floor(x), Z = Math.floor(z), u = x - X, v = z - Z, s = (t) => t * t * (3 - 2 * t); const a = f(X, Z) + (f(X + 1, Z) - f(X, Z)) * s(u), b = f(X, Z + 1) + (f(X + 1, Z + 1) - f(X, Z + 1)) * s(u); return a + (b - a) * s(v); };
 export function district(x, z) { let d = 0; for (const c of CORES) d = Math.max(d, g2(x, z, c)); const n = noise(x / 420 + 9, z / 420); d = Math.min(1, d * (.72 + .56 * n) + .10 * n); const shore = Math.max(0, (Math.abs(x) - 2250) / 500), loft = Math.max(g2(x, z, [-900, -1900, 620, 1]), g2(x, z, [700, -2900, 420, .9])), res = Math.max(g2(x, z, [900, -1250, 620, 1]), g2(x, z, [-1500, -2500, 700, .8]), g2(x, z, [1500, -3300, 700, .9])); return { d, shore, loft, res }; }
@@ -31,12 +31,15 @@ export const TALL = new Set(['curtain', 'steel', 'bronze', 'blue', 'deco', 'gran
 const FLOOR = { curtain: 3.9, steel: 4, deco: 3.7, brick: 3.3, granite: 4, loft: 4.3, iron: 4.5, white: 2.92, balcony: 2.92, brown: 3.65, bronze: 3.75, ribbon: 3.6, pomo: 3.95, blue: 4.15, garage: 3.05, walkup: 3.15 };
 export const snap = (st, h, gh = 5.2) => gh + Math.max(1, Math.round((h - gh) / FLOOR[st])) * FLOOR[st];
 
+// buildings to steer by: a whole block each, built in landmarks.js
+export const LANDMARKS = { '2,4': ['spire', 'deco', 342], '-3,7': ['mast', 'deco', 457], '3,12': ['slope', 'ribbon', 281], '0,9': ['terminal', 'granite', 34] };
 export function lotsOf(i, j) {
+  { const m = LANDMARKS[i + ',' + j], B = m && blockRect(i, j); if (m) return [{ x0: B.x0, x1: B.x1, z0: B.z0, z1: B.z1, h: m[2], tiers: null, style: m[1], seed: (hash(i, j, 9) & 4095) / 4096 + 1 / 9000, landmark: m[0] }]; }
   const B = blockRect(i, j), R = rng(hash(i, j, 5)), w = B.x1 - B.x0, d = B.z1 - B.z0, cx = (B.x0 + B.x1) / 2, cz = (B.z0 + B.z1) / 2, D = district(cx, cz), out = [], cap = B.x0 > 0 || i < 0 ? sunCap(cz < -840 ? i : 9, cz) : 1e9; if (w < 12) return out;
   let last = '', lastH = 0;
   const lot = (x0, x1, z0, z1, o = {}) => { const W = Math.min(x1 - x0, z1 - z0), area = (x1 - x0) * (z1 - z0), hot = D.d * (o.avenue ? 1.12 : .82), small = W < 11.5; let st, h, n = 0;
     do {
-      const tower = !small && W > 19 && (o.tower || R() < hot * hot * .95 + .018);
+      const tower = !small && W > 19 && (o.tower || R() < hot * hot * .95 + .038);
       if (o.style) st = o.style; else if (tower) st = pick(R, { curtain: 1.5, steel: .9, bronze: 1.15, blue: 1 + D.d * .5, deco: 1.7, granite: .8, pomo: 1, ribbon: .5, white: D.d < .5 ? .9 : .15, balcony: D.d < .5 ? .9 : .1 });
       else if (small) st = pick(R, { walkup: 2.2, brown: o.avenue ? .3 : 1.6 + D.res * 3, iron: .3 + D.loft * 2.2, brick: .7, loft: .15 });
       else st = pick(R, { brick: 1.9, loft: 1 + D.loft * 3.2, iron: .35 + D.loft * 1.6, white: .8 + D.res * .8, balcony: .5 + D.res * .5, deco: 1.2 * (.5 + D.d), granite: .5 + D.d * .5, ribbon: .75, walkup: W < 18 ? 1.1 : .2, garage: area > 420 ? .22 + D.shore * .8 : .0, pomo: .25 + D.d * .3, bronze: D.d * .4 });
