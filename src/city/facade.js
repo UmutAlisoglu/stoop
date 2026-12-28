@@ -24,19 +24,21 @@ void main(){
   vec3 N=vN,V=vP-uCam; float dist=length(V),rnd=ign(gl_FragCoord.xy+5.588*uFrame),rn2=fract(rnd*7.13+.37); vec3 rd=V/dist,T=cross(vec3(0.,1.,0.),N);
   vec2 q=vec2(dot(vP,T),vP.y),gx=dFdx(q),gy=dFdy(q),rx=dFdx(vP.xz),ry=dFdy(vP.xz);
   vec3 P=vP,n=N,alb=vec3(.3),fb=vec3(0.),c=vec3(0.),gb=vec3(0.),gF=vec3(0.),gf0=vec3(.05),gn=N; float rough=.8,metal=0.,ao=1.,g=0.,F=0.,gr=.03,gd=0.; vec2 nxy; float h; bool wet=false; float litShare=0.; vec3 lt=N;
-  if(N.y>.5){
-    float k=vI.z,layer=k<.5?5.:k<1.5?11.:k<2.5?11.:k<3.5?10.:3.; vec2 m=vP.xz+floor(vI.x*37.)*vec2(.77,0.); sampleSurfG(layer,m,rx,ry,alb,h,nxy,rough,ao);
+  /* roofs and blank walls share one call: every call is a copy that has to be compiled */
+  bool top=N.y>.5,X=abs(N.x)>.5; float y=vP.y-vA.y,k=vI.z,layer=top?(k<.5?5.:k<1.5?11.:k<2.5?11.:k<3.5?10.:3.):vI.y,sv0=floor(vI.x*37.)*.77; bool base=y<vI.w,blank=!top&&(base?vS.y:vS.x)>${BLANK}.-.5; if(blank)layer=vR.w;
+  vec2 uvm=(top?vP.xz:vec2(X?vP.z:vP.x,vP.y))+vec2(sv0,0.),sg=vec2(X?-sign(N.x):sign(N.z),1.),ux=top?rx:gx*sg,uy=top?ry:gy*sg; /* world coordinates run against the wall's own on two sides */
+  if(top||blank)sampleSurfG(layer,uvm,ux,uy,alb,h,nxy,rough,ao);
+  if(top){
     if(k>1.5&&k<2.5){ alb=mix(alb,vec3(.42,.43,.44),.8); rough*=.8; } else if(k>2.5&&k<3.5)alb*=1.35;
     roofTop(vP,layer,alb,rough,nxy,ao); vec2 e=min(vP.xz-vA.xz,vB.xz-vP.xz);
     { /* big roofs were laid and mended in fields, with loose gravel along the edge behind a strip of metal */ float m1=min(e.x,e.y),wide=smoothstep(14.,22.,min(vB.x-vA.x,vB.z-vA.z)),px=dist*.0012; vec2 fc=vP.xz/vec2(13.,19.)+vI.x*31.; vec2 ff=abs(fract(fc)-.5)*vec2(13.,19.); float seam=smoothstep(.10+px,.02,min(6.5-ff.x,9.5-ff.y)); alb*=mix(1.,(.66+.62*h12(floor(fc)))*(1.-.45*seam),wide); float gb_=wide*smoothstep(2.0+px,2.0-px,m1); alb=mix(alb,vec3(.30,.28,.25)*(.55+.9*h12(floor(vP.xz*14.))*smoothstep(.05,.01,px)+.45*smoothstep(.01,.05,px)),gb_*.85); rough=mix(rough,.9,gb_); alb=mix(alb,vec3(.42),wide*smoothstep(.05+px,.02,abs(m1-2.0))*.8); }
     ao*=mix(.5,1.,smoothstep(.2,1.9,min(e.x,e.y))); alb*=mix(.72,1.,smoothstep(.3,1.6,min(e.x,e.y)+vn2(vP.xz*.8)-.5));
     n=normalize(vec3(nxy.x,sqrt(max(.05,1.-dot(nxy,nxy))),nxy.y)); rough=clamp(sqrt(rough*rough+min(.18,dist*.0006)*.4),.04,1.); wet=rough<.42;
   } else {
-    bool X=abs(N.x)>.5; float u=q.x-min(dot(vA,T),dot(vB,T)),width=abs(dot(vB-vA,T)),y=vP.y-vA.y,st=vS.x,yb=vA.y; bool base=y<vI.w; if(base)st=vS.y; bool blank=st>${BLANK}.-.5;
-    vec4 tint=vT; float layer=vI.y; if(blank||floor(st+.01)==${ID.rear}.){ tint=vec4(vR.rgb,0.); layer=vR.w; }
-    float sv0=floor(vI.x*37.)*.77; vec2 uvm=vec2(X?vP.z:vP.x,vP.y)+vec2(sv0,0.); vec2 sg=vec2(X?-sign(N.x):sign(N.z),1.),ux=gx*sg,uy=gy*sg; /* world coordinates run against the wall's own on two sides */
+    float u=q.x-min(dot(vA,T),dot(vB,T)),width=abs(dot(vB-vA,T)),st=base?vS.y:vS.x,yb=vA.y;
+    vec4 tint=vT; if(blank||floor(st+.01)==${ID.rear}.){ tint=vec4(vR.rgb,0.); layer=vR.w; }
     if(blank){ // party wall: common brick, bricked-up openings, old flue lines, sometimes a painted advert
-      sampleSurfG(layer,uvm,ux,uy,alb,h,nxy,rough,ao); alb*=tint.rgb; vec2 cell=vec2(3.7,3.3),id=floor(vec2(u,y)/cell),f=fract(vec2(u,y)/cell)*cell; float r=h12(id+floor(vI.x*991.)); if(r<.10){ vec2 o=abs(f-vec2(1.7,1.75))-vec2(.55,.85); float in_=step(max(o.x,o.y),0.),ed=smoothstep(.07,.0,abs(max(o.x,o.y))); alb*=mix(1.,.72+.5*fract(r*77.),in_)*(1.-.35*ed); }
+      alb*=tint.rgb; vec2 cell=vec2(3.7,3.3),id=floor(vec2(u,y)/cell),f=fract(vec2(u,y)/cell)*cell; float r=h12(id+floor(vI.x*991.)); if(r<.10){ vec2 o=abs(f-vec2(1.7,1.75))-vec2(.55,.85); float in_=step(max(o.x,o.y),0.),ed=smoothstep(.07,.0,abs(max(o.x,o.y))); alb*=mix(1.,.72+.5*fract(r*77.),in_)*(1.-.35*ed); }
       alb*=.80+.34*vn2(vec2(u*.21,y*.13)+vI.x*31.); float a=fract(st)*64.; if(a>.5){ float id2=floor(a+.5)-1.; vec2 sz=min(vec2(width*.82,y+1e3),vec2(13.)); float hgt=sz.x*1.12,top=vB.y-vA.y-2.4; vec2 p=vec2((u-width*.5)/sz.x+.5,(y-top+hgt)/hgt); if(all(greaterThan(p,vec2(0.)))&&all(lessThan(p,vec2(1.)))){ vec2 t=(vec2(mod(id2,4.),1.-floor(id2/4.))+p)/vec2(4.,2.),k=vec2(.25,.5)/vec2(sz.x,hgt); vec4 s=textureGrad(uAds,t,gx*k,gy*k); float wear=smoothstep(.25,.75,h*.6+.5*vn2(vec2(u,y)*1.3)+.25*vn2(vec2(u,y)*.23+7.)); alb=mix(alb,s.rgb*s.rgb*(.55+.45*ao),s.a*mix(.55,.93,wear)); rough=mix(rough,.7,s.a); } }
       weather(uvm,vP.y,vI.x,layer==9.?1.:0.,alb,rough); n=normalize(N*sqrt(max(.05,1.-dot(nxy,nxy)))+T*sg.x*nxy.x+vec3(0.,nxy.y,0.));
     } else {
@@ -77,7 +79,7 @@ void main(){
   if(g>.005||wet){ vec3 rn=wet?n:gn,r=reflect(rd,rn),sp; float ht,rr=wet?rough:gr; if(wet)r.y=abs(r.y)+.01;
     /* beyond the range of the rays only the sky, darker near the ground. The change is gradual: a cut would show as a grainy ring */ float fk=smoothstep(.6,1.,dist/uKit.z); if(fk<1.)sp=traceRefl(P,vN,normalize(r),rr,.0012,ht); if(fk>0.){ vec3 s2=sky(normalize(vec3(r.x,abs(r.y)*.8+.03,r.z)),2.)*mix(.35,1.,smoothstep(10.,190.,P.y+r.y*150.)); s2=mix(vec3(lum(s2)),s2,.8); sp=fk<1.?mix(sp,s2,fk):s2; }
     if(wet){ vec3 eb=envBRDF(vec3(.04),rough,max(dot(n,-rd),.03)); fb=sp*eb; c+=fb; F=lum(eb); }
-    else { vec3 f=sp*gF,a=gb*(1.-gF)+f; float nl=dot(gn,uSunDir),sv=dot(vN,uSunDir)>-.01?sunVis1(P+vN*.3):0.; a+=sunSpec(gn,-rd,gf0,gr,nl)*sv; a+=gd*vec3(.10,.095,.085)*(ambient(P,vN)+uSunCol*max(nl,0.)*sv)/PI*.8; c+=a*g; fb+=f*g; F+=lum(gF)*step(gr,.4)*g; if(g>.5){ n=gn; rough=gr; } } }
+    else { vec3 f=sp*gF,a=gb*(1.-gF)+f; float nl=dot(gn,uSunDir),sv=dot(vN,uSunDir)>-.01?sunVis1(P+vN*.3):0.; a+=sunSpec(gn,-rd,gf0,gr,nl)*sv; a+=gd*vec3(.0255,.0242,.0216)*uSunCol*max(nl,0.)*sv; c+=a*g; fb+=f*g; F+=lum(gF)*step(gr,.4)*g; if(g>.5){ n=gn; rough=gr; } } }
   emitG(c,n,rough,F,fb,0.); }`;
 export const FU = { uAds: { value: null } }; // painted adverts, 4 x 2 atlas (ads.js)
 export const facadeMat = () => mat(VS, FS, { name: 'facade', uniforms: { ...KU, ...FU } });

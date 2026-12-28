@@ -160,8 +160,8 @@ void glassBody(vec3 P,vec3 ng,vec3 rd,vec2 uv,vec4 I,vec4 T4,vec4 Pn,vec3 Lp,vec
   float nv=max(dot(n,-rd),.0); f0=curtain>.5?mix(vec3(lum(T4.rgb)),T4.rgb,.55)*.36+.07:vec3(.06); /* coated glass tints what it mirrors only a little: lamps stay warm in it */ F=f0+(1.-f0)*pow(1.-nv,5.);
   float grime=vn2(vec2(Lp.x*2.7+I.x*3.1,Lp.y*.12+I.y*1.1+I.z*9.))*.6+.4*vn2(P.zy*3.); float edge=1.-smoothstep(.0,.07,min(min(uv.x,1.-uv.x)*Pn.x,min(uv.y,1.-uv.y)*Pn.y)); dirt=mix(sat(smoothstep(.45,.95,grime)*.55+edge*.35),.18,far);
   rough=mix(.018,.10,dirt);
-  float lit=0.; bool store=Pn.z>1.5&&Pn.z<2.5,lobby=Pn.z>3.5&&Pn.z<4.5;
-  if(Pn.z>.5&&Pn.z<1.5){ body=T4.rgb*T4.rgb*.055*ambient(P,ng)/PI; }
+  float lit=0.; vec3 day=ambient(P,ng)/PI; bool store=Pn.z>1.5&&Pn.z<2.5,lobby=Pn.z>3.5&&Pn.z<4.5;
+  if(Pn.z>.5&&Pn.z<1.5){ body=T4.rgb*T4.rgb*.055*day; }
   else if(Pn.z>4.5)body=vec3(1.,.74,.40)*(.75+.35*uv.y+.4*paneId); /* floodlit from inside: crowns and clocks */
   else {
     float nb=Pn.w; float bay=floor(I.x/nb),W=Dm.x*abs(I.w); float seed=h13(vec3(bay,I.y,floor(I.z*991.)))+.013; vec3 dim=vec3(W*nb,Dm.y*(curtain>.5?3.9:3.6)-.45,4.2+3.*h11(seed*7.)); if(store)dim.y=4.4; if(lobby)dim=vec3(W*nb,Dm.y*4.7,8.5);
@@ -179,10 +179,11 @@ void glassBody(vec3 P,vec3 ng,vec3 rd,vec2 uv,vec4 I,vec4 T4,vec4 Pn,vec3 Lp,vec
     // roller shades / venetian blinds hang just inside the pane
     float b=h12(I.xy+I.z*13.+floor(Pn.x*7.)); float drop=b<(curtain>.5?.80:.42)?0.:fract(b*13.7)*.85; if(Pn.z>1.5)drop=0.; float yy=1.-uv.y; float sh=smoothstep(drop+.004,drop-.004,yy)*step(.001,drop);
     float slat=mix(1.,.55+.45*pulse(Lp.y/.055,.12,.88,fwy/.055),step(.7,b)); vec3 cloth=mix(vec3(.60,.55,.46),vec3(.34,.36,.37),fract(b*7.))*(curtain>.5?.62:1.); 
-    /* daylight has to pass the tinted pane twice before a blind in a dark room shows */ body=mix(body,cloth*(ambient(P,ng)/PI*(curtain>.5?.20:.42)+/* lamps light a blind from above, desks and people stand dark before it */ vec3(1.,.60,.27)*lit*.52*(.50+.72*uv.y)*(1.-.55*(1.-uv.y)*smoothstep(.42,.66,vn2(vec2(Lp.x*1.9+I.x*7.3,Lp.y*1.2+I.y*5.1)))))*slat,sh*.94);
+    /* daylight has to pass the tinted pane twice before a blind in a dark room shows */ body=mix(body,cloth*(day*(curtain>.5?.20:.42)+/* lamps light a blind from above, desks and people stand dark before it */ vec3(1.,.60,.27)*lit*.52*(.50+.72*uv.y)*(1.-.55*(1.-uv.y)*smoothstep(.42,.66,vn2(vec2(Lp.x*1.9+I.x*7.3,Lp.y*1.2+I.y*5.1)))))*slat,sh*.94);
     if(far>0.&&Pn.z<1.5)body=mix(body,vec3(1.,.66,.34)*litP*(curtain>.5?AVGC:AVGM)*2.4*high+vec3(.008),far);
     if(Pn.z<2.5||lobby)body*=curtain>.5?mix(vec3(1),T4.rgb*1.2,.34)*.84:vec3(.95);
   }
+  body+=dirt*vec3(.080,.076,.068)*day; /* dust in daylight; the caller adds the sun */
 }
 `;
 const GLASS_FS = INTERIOR + /* glsl */`// storefronts: delis, boutiques, restaurants, pharmacies
@@ -239,7 +240,7 @@ void main(){
   float ht; vec3 rr=reflect(rd,n); vec3 sp=traceRefl(vP,ng,rr,rough,.0012,ht);
   vec3 fb=sp*F; vec3 c=body*(1.-F)+fb;
   float nl=dot(n,uSunDir); float sv=dot(ng,uSunDir)>-.01?sunVis1(vP+ng*.3):0.; c+=sunSpec(n,-rd,f0,rough,nl)*sv;
-  c+=dirt*vec3(.10,.095,.085)*(ambient(vP,ng)+uSunCol*max(nl,0.)*sv)/PI*.8;
+  c+=dirt*vec3(.0255,.0242,.0216)*uSunCol*max(nl,0.)*sv;
   emitG(c,n,rough,lum(F)*step(rough,.4),fb,0.);
 }`;
 export const glassMat = () => mat(GLASS_VS, GLASS_FS, { name: 'glass', uniforms: { uKit: KU.uKit, uPix: KU.uPix } });
