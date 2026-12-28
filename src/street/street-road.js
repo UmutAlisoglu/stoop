@@ -63,7 +63,7 @@ void main(){ vec2 m=vP.xz; float d=distance(vP,uCam); vec2 f2=max(vec2(.004),.6*
   if(pave){ float k=h12(floor(m/1.5)+3.); alb=vec3(.150,.142,.132)*mix(.62,1.12,mix(k,.5,far))*mix(.75,1.15,fbm2(m*.2103)); nxy*=.4; oil=0.; r=.6; pud*=.4; }
   // film and puddles
   pud*=1.-.25*paint; alb*=mix(.80,.40,max(damp*.85,pud)); float film=damp>0.&&pud<1.?vn2(m*vec2(7.,2.6))*.5+vn2(m*vec2(19.,6.))*.5:.5; r=mix(mix(.52,.235+.13*film,damp)*(.72+.55*r)*mix(1.,.80,tr),.026,pud);
-  vec2 rip=vec2(0.); if(pud>0.)rip=(vec2(vn2(m*2.1+uTime*.55),vn2(m*2.1+9.-uTime*.5))-.5)*.011+(vec2(vn2(m*9.+uTime*1.3),vn2(m*9.+4.-uTime*1.2))-.5)*.006; nxy=mix(nxy*mix(.95,.50,damp),rip,pud)*mix(1.,.30,far); 
+  vec2 rip=vec2(0.); if(pud>0.){ /* wind on shallow water: short waves in many directions, each gust wakes one puddle and leaves the next one a mirror */ float gu=smoothstep(.38,.78,vn2(m*.31+uTime*vec2(.11,.05))); vec2 q=m+.22*sin(m.yx*2.3+vec2(0.,1.7)); float k=5.,A=.0011+.0016*gu; for(int i=0;i<6;i++){ float an=float(i)*2.4+.5; vec2 dr=vec2(cos(an),sin(an)); rip+=dr*cos(dot(dr,q)*k+uTime*sqrt(k*9.8)*.55+an*3.)*A; q+=rip*9.; k*=1.62; A*=mix(.62,.92,gu); } } nxy=mix(nxy*mix(.95,.50,damp),rip,pud)*mix(1.,.30,far); 
   vec3 n=normalize(vec3(nxy.x,sqrt(max(.2,1.-dot(nxy,nxy))),nxy.y)); r=clamp(sqrt(r*r+far*.012*(1.-pud)+(main_&&ave?0.:.05*smoothstep(120.,420.,d))),.02,1.); /* far off, a pixel holds more ripples than one mirror */ float edge=pud*(1.-pud)*4.; alb*=1.-.35*edge;
   vec3 fb;float F; vec3 c=shadeSolid(vP,vec3(0,1,0),n,alb,r,0.,mix(ao,1.,pud),ign(gl_FragCoord.xy+5.588*uFrame),fb,F); if(!ave||ax>14.)c+=alb/PI*streetGlow(vP,vec3(0,1,0))*(1.-.7*pud); emitG(c,n,r,F,fb,0.); }`;
 
