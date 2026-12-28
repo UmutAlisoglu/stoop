@@ -159,8 +159,8 @@ export function buildCity() {
 
   // ---------------------------------------------------------------- the rest of the city: data now, dressing when the camera comes near (lots.js, blocks.js, stream.js)
   const massing = []; FU.uAds.value = buildAds(); const builder = new Builder(stream, massing, crowns); buildBlocks(builder);
-  // roof steam near the main street, the same number of plumes as ever so that the ones in the street keep their shapes
-  { const near = massing.filter((b) => b.max[1] > 26 && b.max[1] < 420 && Math.abs(b.min[0]) < 520 && b.min[2] > -900 && b.max[0] - b.min[0] < 26 && b.max[1] - b.min[1] < 9).sort((a, b) => (a.seed * 7919) % 1 - (b.seed * 7919) % 1).slice(0, 98); for (const b of near) steam.push({ p: [(b.min[0] + b.max[0]) / 2, b.max[1] + 1, (b.min[2] + b.max[2]) / 2], size: 2.2, rate: 1, kind: 1 }); }
+  // roof steam near the main street, 152 sources in all as ever: plumes take their shape from their index, so the ones in the street keep theirs
+  { const near = massing.filter((b) => b.max[1] > 26 && b.max[1] < 420 && Math.abs(b.min[0]) < 520 && b.min[2] > -900 && b.max[0] - b.min[0] < 26 && b.max[1] - b.min[1] < 9).sort((a, b) => (a.seed * 7919) % 1 - (b.seed * 7919) % 1).slice(0, 152 - steam.length); for (const b of near) steam.push({ p: [(b.min[0] + b.max[0]) / 2, b.max[1] + 1, (b.min[2] + b.max[2]) / 2], size: 2.2, rate: 1, kind: 1 }); }
   // across the water: a low, hazy far shore so the city never just stops
   for (let i = 0; i < 900; i++) { const side = i % 3 === 0 ? (R() < .5 ? -1 : 1) : 0; const far = R(); const X = side ? side * (4300 + far * 2600) : (R() * 2 - 1) * 6200, Z = side ? 900 - R() * 7600 : -6500 - far * 2200; const tall = R() < .035; const h = tall ? 90 + R() * 130 : 14 + far * 46 + R() * 34, w = tall ? 34 + R() * 26 : 60 + R() * 190, d = tall ? 34 + R() * 26 : 60 + R() * 120; core2.add(M4(X, h / 2, Z, 0, w, h, d), [tall && R() < .5 ? 0 : 1 + (R() < .5), 0, R(), 0], [.7 + R() * .2, .68 + R() * .18, .62 + R() * .2, 1]); }
   // ---------------------------------------------------------------- assemble
