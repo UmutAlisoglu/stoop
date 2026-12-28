@@ -1,3 +1,4 @@
+import { addHits } from './hits.js';
 import * as THREE from 'three';
 import { GB, Inst, M4 } from './geo.js';
 import { rng, U, MAX_BOX, clamp, setBoxes } from '../engine/core.js';
@@ -174,12 +175,12 @@ export function buildCity() {
   K('tower', 85, { lite: roofGeo.towerL, far: 950 }); K('hvac', 75, { lite: roofGeo.hvacL, far: 520 }); for (const k of ['fire', 'fireF']) K(k, 62, { lite: roofGeo[k + 'L'], far: 330, mat: dbl }); K('ac', 60, { lite: roofGeo.acL, far: 260 }); 
   for (const [k, d] of Object.entries({ bulk: 700, duct: 420, vent: 240, antenna: 300, bmu: 900, rig: 700, dentilC: 260, dentilL: 260, chimney: 480, skylight: 420, pipes: 300, walk: 260, cooling: 620, cond: 260, stoop: 260, canopy: 260 })) K(k, d, k === 'rig' ? { mat: dbl } : {});
   for (const [k, d] of Object.entries({ parM: 1000, parG: 1000, parS: 700, corB: 500, corBq: 500, corT: 400, corTq: 400, corS: 400, corSq: 400, bandM: 350, bandG: 300, pierM: 1000, pierG: 700, dentil: 200, bracket: 200 })) stream.kind(k, T[k], { near: d });
-  for (const k in props) { const l = props[k]; hold(l.mesh(roofGeo[k], k.startsWith('fire') || k === 'rig' ? dbl : solid, k)); for (let i = 0; i < l.n; i++) { const M = new THREE.Matrix4().fromArray(l.m, i * 16); stream.block(l.m[i * 16 + 12], l.m[i * 16 + 14]).put(k, M, l.a.slice(i * 4, i * 4 + 4), l.t.slice(i * 4, i * 4 + 4)); } }
+  for (const k in props) { const l = props[k]; hold(l.mesh(roofGeo[k], k.startsWith('fire') || k === 'rig' ? dbl : solid, k)); for (let i = 0; i < l.n; i++) { const M = new THREE.Matrix4().fromArray(l.m, i * 16); addHits(k, M, builder.props); stream.block(l.m[i * 16 + 12], l.m[i * 16 + 14]).put(k, M, l.a.slice(i * 4, i * 4 + 4), l.t.slice(i * 4, i * 4 + 4)); } }
   stream.build({ ...landmarkParts(), crPyr: [roofGeo.crPyr], crWedge: [roofGeo.crWedge], crMast: [roofGeo.crMast] }); stream.casters = casters;
 
   { const river = new GB(); const X = 2785, Z0 = 640, Z1 = -4945, F = 15000, y = .35; for (const [a, b, c, d] of [[-F, F, -F, Z1], [-F, F, Z0, F], [-F, -X, Z1, Z0], [X, F, Z1, Z0]]) river.quad([a, y, d], [b, y, d], [b, y, c], [a, y, c], [0, 1, 0]); const m = new THREE.Mesh(river.build(), riverMat()); m.frustumCulled = false; group.add(m); }
   const hero = boxes.slice(); hero.forEach((b) => { b.rim = b.style < .5 ? 1.5 : 1.22; }); /* height of the parapet above the roof, .38 m thick */ { const d = (b) => Math.hypot((b.min[0] + b.max[0]) / 2, (b.min[2] + b.max[2]) / 2 + 60); boxes.push(...massing.filter((b) => d(b) < 260).sort((a, b) => d(a) - d(b)).slice(0, MAX_BOX - boxes.length)); } // hero volumes first, then the nearest others
   const list = setBoxes(boxes);
-  return { group, boxes: list, solids: hero.concat(massing, crowns), steam, roofs, ledge: ledges[0], plan, solid, dbl, stream, update: (p, cam) => stream.update(p, cam) };
+  return { group, boxes: list, solids: hero.concat(massing, crowns), props: builder.props, steam, roofs, ledge: ledges[0], plan, solid, dbl, stream, update: (p, cam) => stream.update(p, cam) };
 }
 const core2 = new Inst();
