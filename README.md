@@ -2,7 +2,7 @@
 
 **You are a peregrine falcon over Manhattan at sunset.** Climb, pick a street, fold your wings, and pull out above the taxis. Runs in the browser.
 
-![A falcon perched on a water tower between office towers, low sun at the end of the street](docs/images/perch.jpg)
+![A peregrine falcon sitting on a roof ledge between office towers, low sun at the end of the street](docs/images/perch.jpg)
 
 *A real frame from the game.*
 

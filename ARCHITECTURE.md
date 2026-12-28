@@ -5,9 +5,9 @@ Read this first, then `GAME_PLAN.md` for the goal. Quality rule: nothing a playe
 ## Folders and owners
 | Folder | What | Branch that may edit it |
 |---|---|---|
-| `src/engine` | core.js (uniforms, GLSL library), grid.js (rays through the city), shadow.js, volume.js (sun shadow and bounce light around the player), light.js (starts both), cull.js (what can be seen), quality.js (settings), post.js (SSR, fog, temporal pass, blur, bloom, grade), sky.js | `engine` |
+| `src/engine` | core.js (uniforms, GLSL library), grid.js (rays through the city), shadow.js, volume.js (sun shadow and bounce light around the player), light.js (starts both), cull.js (what can be seen), quality.js (settings), pace.js (render size and level while flying), post.js (SSR, fog, temporal pass, blur, bloom, grade), sky.js | `engine` |
 | `src/city` | city.js, materials.js, textures.js, geo.js, layout.js | `city` |
-| `src/street` | road, cars, traffic, people, signs, props | `streets` |
+| `src/street` | road, cars, traffic, people (street-figure bodies, street-cloth coats, street-gait walking and reactions), signs, props, street-wares and street-room (furniture and interiors seen close) | `streets` |
 | `src/life` | falcon*, birds*, steam* | `life` |
 | `src/game`, `src/ui`, `src/audio`, `src/main.js`, `tools`, `index.html` | flight, camera, collision, modes, HUD, sound, boot | `main` |
 
