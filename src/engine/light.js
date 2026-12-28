@@ -1,21 +1,13 @@
 import * as THREE from 'three';
 import { U, pass, draw } from './core.js';
-import { depthMat } from '../city/materials.js';
+import { SunShadow } from './shadow.js';
 
-// ------------------------------------------------ static sun shadow map covering the whole canyon (rendered once)
-export function buildSunShadow(renderer, scene) {
-  const W = 4096, H = 8192; const S = U.uSunDir.value; const half = 175, y0 = -30, y1 = 640, far = 2600;
-  const t = new THREE.WebGLRenderTarget(W, H, { depthBuffer: true, format: THREE.RedFormat, type: THREE.UnsignedByteType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
-  t.depthTexture = new THREE.DepthTexture(W, H, THREE.UnsignedIntType); t.depthTexture.minFilter = t.depthTexture.magFilter = THREE.NearestFilter;
-  const cam = new THREE.OrthographicCamera(-half, half, (y1 - y0) / 2, -(y1 - y0) / 2, 0, far + 500); const c = new THREE.Vector3(0, (y0 + y1) / 2, -60);
-  cam.position.copy(c).addScaledVector(S, far); cam.up.set(0, 1, 0); cam.lookAt(c); cam.updateMatrixWorld(); cam.updateProjectionMatrix();
-  const VP = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); depthMat.uniforms.uLVP.value.copy(VP);
-  scene.overrideMaterial = depthMat; const cull = []; scene.traverse((o) => { if (o.isMesh) { cull.push([o, o.frustumCulled]); o.frustumCulled = false; } });
-  renderer.setRenderTarget(t); renderer.clear(true, true, false); renderer.render(scene, cam); scene.overrideMaterial = null; cull.forEach(([o, f]) => (o.frustumCulled = f)); renderer.setRenderTarget(null);
-  U.uShadowMap.value = t.depthTexture; U.uShadowMat.value.copy(new THREE.Matrix4().set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1)).multiply(VP);
-  const range = far + 500; U.uShadowInfo.value.set(1 / (2 * half), 1 / (y1 - y0), .35 / range, range);
-  return t;
-}
+// ------------------------------------------------ light that follows the player
+export const light = { shadow: null };
+export function buildSunShadow(renderer, scene) { const s = light.shadow = new SunShadow(renderer, U.uSunDir.value); s.add(scene); s.follow(new THREE.Vector3(0, 300, 0), true); U.uShadowMap.value = s.t.depthTexture; return s; }
+// once per rendered sample. now: finish all updates before drawing (stills and cuts) instead of spreading them over frames
+const last = new THREE.Vector3(1e9, 0, 0);
+export function followLight(p, now) { now ||= last.distanceToSquared(p) > 1e4; last.copy(p); light.shadow?.follow(p, now); }
 
 // ------------------------------------------------ irradiance volume: ambient cube per voxel, sky + sun bounce + street glow, 2 bounces
 export function buildVolume(renderer, emitters) {

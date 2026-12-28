@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { G, GRID, buildGrid } from './grid.js';
+import { SH, SHADOW } from './shadow.js';
 
 // ---------------------------------------------------------------- shared uniforms
 export const MAX_BOX = 96; // how many buildings city.boxes lists; the shaders see all of them (grid.js)
@@ -9,7 +10,7 @@ export const U = {
   uCam: { value: new THREE.Vector3() },
   uSunDir: { value: new THREE.Vector3(0, 0.07, -1) }, uSunCol: { value: new THREE.Color(10, 4.4, 0.8) },
   uSky: { value: null },
-  uShadowMap: { value: null }, uShadowMat: { value: new THREE.Matrix4() }, uShadowInfo: { value: new THREE.Vector4() },
+  ...SH,
   uVol: { value: null }, uVolMin: { value: new THREE.Vector3() }, uVolSize: { value: new THREE.Vector3(1, 1, 1) }, uVolOn: { value: 0 },
   uBoxN: { value: 0 }, ...G,
   uTexA: { value: null }, uTexB: { value: null },
@@ -49,24 +50,10 @@ float pulse(float x,float a,float b,float w){w=max(w,1e-4);return clamp((pulseI(
 // Sky lookup, sun visibility, irradiance volume, traced reflections, GGX. Needs COMMON.
 export const LIGHT = /* glsl */`
 uniform vec3 uCam,uSunDir,uSunCol,uVolMin,uVolSize,uFalcon; uniform float uVolOn,uTime,uFrame;
-uniform sampler2D uSky; uniform sampler2D uShadowMap; uniform mat4 uShadowMat; uniform vec4 uShadowInfo;
+uniform sampler2D uSky;
 uniform sampler3D uVol;
 ${GRID}vec3 sky(vec3 d,float lod){vec2 uv=vec2(atan(d.x,-d.z)/(2.*PI)+.5,acos(clamp(d.y,-1.,1.))/PI);return textureLod(uSky,uv,lod).rgb;}
-float sunVis1(vec3 p){
-  vec3 s=(uShadowMat*vec4(p,1.)).xyz; if(any(lessThan(s,vec3(0)))||any(greaterThan(s,vec3(1))))return 1.;
-  return step(s.z-uShadowInfo.z,textureLod(uShadowMap,s.xy,0.).r);}
-float sunVis(vec3 p,vec3 n,float rnd){
-  p+=n*.12;
-  vec3 s=(uShadowMat*vec4(p,1.)).xyz; if(any(lessThan(s,vec3(0.002)))||any(greaterThan(s,vec3(.998))))return 1.;
-  float a=rnd*6.2831; float blk=0.,nb=0.;
-  for(int i=0;i<6;i++){float r=sqrt((float(i)+.5)/6.);float t=a+float(i)*2.39996;vec2 o=vec2(cos(t),sin(t))*r*uShadowInfo.xy*1.6;
-    float d=textureLod(uShadowMap,s.xy+o,0.).r; if(d<s.z-uShadowInfo.z){blk+=d;nb+=1.;}}
-  if(nb<.5)return 1.;
-  float pen=clamp((s.z-blk/nb)*uShadowInfo.w*.0075,.05,2.2);
-  float v=0.;
-  for(int i=0;i<10;i++){float r=sqrt((float(i)+.5)/10.);float t=a+float(i)*2.39996;vec2 o=vec2(cos(t),sin(t))*r*uShadowInfo.xy*pen;
-    v+=step(s.z-uShadowInfo.z,textureLod(uShadowMap,s.xy+o,0.).r);}
-  return v/10.;}
+${SHADOW}
 // ambient cube irradiance volume, alpha = validity
 vec4 volFetch(vec3 q,float f){return textureLod(uVol,vec3(q.xy,(clamp(q.z,.5/${'96.'},1.-.5/${'96.'})+f)/6.),0.);}
 vec3 volIrr(vec3 p,vec3 n){
