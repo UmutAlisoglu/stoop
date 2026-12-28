@@ -143,6 +143,8 @@ Flight runs at a fixed 120 steps per second, separate from drawing, so it feels 
 
 Each one ends with something you can play. We only move on when its test passes.
 
+**Status, 28 Dec 2026.** 0: done. 1: built, all automatic tests pass, waiting for a 15 minute test flight by you. 2: the invented city is in, real map data still needs your permission to download. 3: in work, the last open branch. 4: falcon, pigeons, traffic and people are in; people still look like game characters at 2 m. 5 to 8: not started.
+
 | # | You get | Test to pass | My working time |
 |---|---|---|---|
 | 0 | Safety copy: local git repo with the finished shot, quality-test script | Shot renders the same as today | 15 min |
