@@ -159,7 +159,9 @@ export function buildFlocks({ near, far, down, actors }) {
     near.show(a); far.show(b); down.draw(ka, kb); }
   const watch = (cam) => { const e = cam.matrixWorld.elements; eye.p.x = e[12]; eye.p.y = e[13]; eye.p.z = e[14]; eye.r.x = e[0]; eye.r.y = e[1]; eye.r.z = e[2]; eye.u.x = e[4]; eye.u.y = e[5]; eye.u.z = e[6]; eye.f.x = -e[8]; eye.f.y = -e[9]; eye.f.z = -e[10]; eye.ty = Math.tan(cam.fov * Math.PI / 360); eye.tx = eye.ty * cam.aspect; };
   const reset = () => { R = rng(77031); fresh = true; for (let i = 0; i < N; i++) { seed[i] = R(); size[i] = .95 + R() * .14; r1[i] = R(); r2[i] = R(); } }; reset();
-  return { live: { on: false, reset, step, strike, flocks }, draw, watch, debug: { cur, old, mode, vx, vy, vz, eye, N, F, visible, up, down } };
+  // the bird a hunter at p would go for: near, and close to where it looks (unit vector d). out: { i, d, x, y, z, u, v, w }, place and speed. keep: the one it is after already
+  const pick = (p, d, far, cone, keep, out) => { let best = 1e9; out.i = -1; for (const f of flocks) { if (f.state === 'away' || Math.hypot(f.c.x - p.x, f.c.y - p.y, f.c.z - p.z) > far + 25) continue; for (let i = f.a; i < f.a + f.size; i++) { if (!mode[i]) continue; const o = i * F, x = cur[o] - p.x, y = cur[o + 1] - p.y, z = cur[o + 2] - p.z, l = Math.hypot(x, y, z); if (l > far || l < .01) continue; const c = (x * d.x + y * d.y + z * d.z) / l; if (c < cone) continue; const s = l * (.12 + 6 * (1 - c)) * (i === keep ? .45 : 1); if (s < best) { best = s; out.i = i; out.d = l; } } } if (out.i >= 0) { const i = out.i, o = i * F; out.x = cur[o]; out.y = cur[o + 1]; out.z = cur[o + 2]; out.u = vx[i]; out.v = vy[i]; out.w = vz[i]; } return out; };
+  return { live: { on: false, reset, step, strike, pick, flocks }, draw, watch, debug: { cur, old, mode, vx, vy, vz, eye, N, F, visible, up, down } };
 }
 
 // Loose feathers. Batch is the instanced mesh they are drawn with, v3 makes a vector for the public flock list

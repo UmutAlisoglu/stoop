@@ -143,7 +143,7 @@ Flight runs at a fixed 120 steps per second, separate from drawing, so it feels 
 
 Each one ends with something you can play. We only move on when its test passes.
 
-**Status, 28 Dec 2026.** 0: done. 1: built, all automatic tests pass, waiting for a 15 minute test flight by you. 2: the invented city is in, real map data still needs your permission to download. 3: done, all 16 test views take 5.6 to 11.8 ms at 2560x1440 on the RTX 5070 Ti laptop. 4: done; people hold up from about 2 m, closer than that they still look like game characters. 5: not started (dive runs, hunt, photo mode). 6: done (sound, start screen, pause menu, settings, gamepad). 7: partly: everything is loaded before take-off, a minute of flight has no stutter, a first visit takes about 14 s; integrated Intel graphics are still far too slow. 8: private repo is up, nothing is public.
+**Status, 29 Dec 2026.** 0: done. 1: built, all automatic tests pass, waiting for a 15 minute test flight by you. 2: the invented city is in, real map data still needs your permission to download. 3: done, all 16 test views take 5.6 to 11.8 ms at 2560x1440 on the RTX 5070 Ti laptop. 4: done; people hold up from about 2 m, closer than that they still look like game characters. 5: built (dive runs, pigeon hunt, photo mode), tested with automatic pilots; how hard the medals are needs real players. Not built from the first idea: rising warm air. 6: done (sound, start screen, pause menu, settings, gamepad). 7: partly: everything is loaded before take-off, a minute of flight has no stutter, a first visit takes about 14 s; integrated Intel graphics are still far too slow. 8: private repo is up, nothing is public.
 
 | # | You get | Test to pass | My working time |
 |---|---|---|---|

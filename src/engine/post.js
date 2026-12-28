@@ -84,11 +84,14 @@ void main(){ vec3 c0=textureLod(tCol,vUv,0.).rgb; float j=ign(gl_FragCoord.xy+5.
 // ------------------------------------------------------------------ bloom
 const DOWN = /* glsl */`uniform sampler2D t; uniform vec2 uPx; uniform float uFirst; out vec4 o; vec3 S(vec2 d){vec3 c=min(textureLod(t,vUv+d*uPx,0.).rgb,vec3(400.));return uFirst>.5?c/(1.+lum(c)*.04):c;} void main(){ vec3 a=S(vec2(-2,2)),b=S(vec2(0,2)),c=S(vec2(2,2)),d=S(vec2(-2,0)),e=S(vec2(0)),f=S(vec2(2,0)),g=S(vec2(-2,-2)),h=S(vec2(0,-2)),i=S(vec2(2,-2)),j=S(vec2(-1,1)),k=S(vec2(1,1)),l=S(vec2(-1,-1)),m=S(vec2(1,-1)); o=vec4(e*.125+(a+c+g+i)*.03125+(b+d+f+h)*.0625+(j+k+l+m)*.125,1);} `;
 const UP = /* glsl */`uniform sampler2D t,tB; uniform vec2 uPx; uniform float uK; out vec4 o; void main(){ vec3 s=vec3(0); for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){float w=(x==0?2.:1.)*(y==0?2.:1.)/16.; s+=textureLod(t,vUv+vec2(x,y)*uPx,0.).rgb*w;} o=vec4(mix(textureLod(tB,vUv,0.).rgb,s,uK),1);} `;
-const ACC = /* glsl */`uniform sampler2D t; uniform float uW; out vec4 o; void main(){ vec3 c=textureLod(t,vUv,0.).rgb; if(any(isnan(c))||any(isinf(c)))c=vec3(0); o=vec4(min(c,vec3(260.))*uW,uW);} `;
+/* uL: size of the blur in pixels per 1/m of defocus, 1/focus, share, seed. A photo looks through the lens from a few hundred points; each of them is scattered a little where the picture is out of focus, so that lights become smooth discs instead of a cloud of dots */
+const ACC = /* glsl */`uniform sampler2D t,tD; uniform float uW; uniform vec4 uL; uniform vec2 uNF; out vec4 o;
+float soft(vec2 p){ float d=textureLod(tD,p,0.).r*2.-1.; return uL.x*abs(uL.y-(uNF.y+uNF.x-d*(uNF.y-uNF.x))/(2.*uNF.x*uNF.y)); }
+void main(){ vec2 p=vUv; if(uL.x>0.){ float r=soft(p)*uL.z; if(r>.3){ float a=6.2831853*h13(vec3(gl_FragCoord.xy,uL.w)),k=sqrt(h13(vec3(gl_FragCoord.yx+17.,uL.w+5.))); vec2 q=p+vec2(cos(a),sin(a))*k*min(r,24.)/vec2(textureSize(t,0)); if(soft(q)*uL.z>r*.5)p=q; } } vec3 c=textureLod(t,p,0.).rgb; if(any(isnan(c))||any(isinf(c)))c=vec3(0); o=vec4(min(c,vec3(260.))*uW,uW);} `;
 
 // ------------------------------------------------------------------ lens + film
 const FINAL = /* glsl */`
-uniform sampler2D tCol,tBloom,tBloomS,tL4,tL6; uniform vec2 uRes; uniform float uExp,uT; uniform vec3 uSunS,uLoc; uniform vec2 uShp; out vec4 o;
+uniform sampler2D tCol,tBloom,tBloomS,tL4,tL6; uniform vec2 uRes; uniform float uExp,uT; uniform vec3 uSunS,uLoc; uniform vec2 uShp; uniform float uDusk; out vec4 o;
 float near4(sampler2D t,vec2 p){ vec2 q=.75/vec2(textureSize(t,0)); return .25*(lum(textureLod(t,p+q,0.).rgb)+lum(textureLod(t,p-q,0.).rgb)+lum(textureLod(t,p+vec2(q.x,-q.y),0.).rgb)+lum(textureLod(t,p+vec2(-q.x,q.y),0.).rgb)); }
 vec3 aces(vec3 v){ v=mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777)*v; vec3 a=v*(v+.0245786)-.000090537,b=v*(.983729*v+.4329510)+.238081; v=a/b; return clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*v,0.,1.); }
 void main(){ vec2 q=vUv-.5; float asp=uRes.x/uRes.y; float r2=dot(q*vec2(asp,1.),q*vec2(asp,1.)); vec2 ca=q*r2*.0016;
@@ -103,6 +106,8 @@ void main(){ vec2 q=vUv-.5; float asp=uRes.x/uRes.y; float r2=dot(q*vec2(asp,1.)
   // What stands out from its surroundings by more than a stop or two follows its own brightness, so edges get no halo and lit windows do not burn out
   if(uLoc.x>0.){ float e=log2(max(lum(c)*uExp,1e-5)),b=log2(max(mix(near4(tL4,vUv),near4(tL6,vUv),.4)*uExp,1e-5)),d=e-b; b+=d*smoothstep(.7,3.2,abs(d))*.85; c*=exp2(clamp((-2.3-b)*uLoc.x,0.,uLoc.y)); }
   c*=uExp; c*=mix(1.,uLoc.z,smoothstep(.18,1.05,r2));
+  /* the light goes: darker and bluer, the glow of lamps and windows stays warm the longest */
+  if(uDusk>0.){ float y=lum(c); vec3 k=mix(vec3(.64,.72,.94),vec3(.70,.62,.66),smoothstep(.12,1.5,y)); c*=mix(vec3(1),k,uDusk); }
   c=aces(c*1.35);
   // print grade: cool toe, warm shoulder
   float l=lum(c); c=mix(c,c*vec3(.80,1.0,1.30),(1.-smoothstep(0.,.36,l))*.80); c=mix(c,c*vec3(1.045,1.,.93),smoothstep(.35,.95,l)); c=mix(vec3(l),c,1.06); c=c*.985+.0045*vec3(.8,.95,1.2);
@@ -121,8 +126,8 @@ export class Post {
     this.m.t1 = pass(TILE1, { tVel: T(), uRes: res, uOut: out, uScale: sc, uTile: this.tile }); this.m.t2 = pass(TILE2, { tT: T(), uTile: this.tile });
     this.m.mb = pass(MB, { ...rec, tCol: T(), tVel: T(), tN: T(), uRes: out, uScale: sc, uMax: { value: 240 }, uEd: { value: 0 }, uFr: U.uFrame }, { name: 'mb' });
     this.m.down = pass(DOWN, { t: T(), uPx: { value: new THREE.Vector2() }, uFirst: { value: 0 } }); this.m.up = pass(UP, { t: T(), tB: T(), uPx: { value: new THREE.Vector2() }, uK: { value: .6 } });
-    this.m.acc = pass(ACC, { t: T(), uW: { value: 1 } }, { blending: THREE.CustomBlending }); Object.assign(this.m.acc, { blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation, transparent: true });
-    this.m.fin = pass(FINAL, { tCol: T(), tBloom: T(), tBloomS: T(), tL4: T(), tL6: T(), uLoc: { value: new THREE.Vector3(0, 0, .62) }, uRes: out, uShp: { value: new THREE.Vector2(.7, .12) }, uExp: { value: 1 }, uT: { value: 0 }, uSunS: { value: new THREE.Vector3() } }, { name: 'final' });
+    this.m.acc = pass(ACC, { t: T(), tD: T(), uW: { value: 1 }, uL: { value: new THREE.Vector4() }, uNF: { value: new THREE.Vector2() } }, { blending: THREE.CustomBlending }); Object.assign(this.m.acc, { blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation, transparent: true });
+    this.m.fin = pass(FINAL, { tCol: T(), tBloom: T(), tBloomS: T(), tL4: T(), tL6: T(), uLoc: { value: new THREE.Vector3(0, 0, .62) }, uRes: out, uShp: { value: new THREE.Vector2(.7, .12) }, uExp: { value: 1 }, uT: { value: 0 }, uSunS: { value: new THREE.Vector3() }, uDusk: { value: 0 } }, { name: 'final' });
   }
   // w, h: the output. The picture is rendered at this.w x this.h, which size() derives from the quality settings
   resize(w, h) { this.ow = w; this.oh = h; this.out.value.set(w, h); this.s = 0; this.size(); for (const k of ['B', 'A']) this[k]?.dispose(); for (const x of [...(this.H || []), ...(this.D || []), ...(this.Up || [])]) x.dispose(); this.H = [rt(w, h), rt(w, h)]; this.B = rt(w, h); this.A = rt(w, h, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
@@ -139,7 +144,8 @@ export class Post {
     if (fx) { r.setRenderTarget(this.C); r.render(fx, cam); } }
   blur(src, scale, dst) { const r = this.r, m = this.m; this.scale.value = scale; m.t1.uniforms.tVel.value = this.C.textures[1]; draw(r, m.t1, this.T1); m.t2.uniforms.tT.value = this.T1.texture; draw(r, m.t2, this.T2); const u = m.mb.uniforms; u.uMax.value = this.oh * .16; u.uEd.value = this.still ? 0 : this.ow / this.w; u.tCol.value = src; u.tVel.value = this.C.textures[1]; u.tN.value = this.T2.texture; draw(r, m.mb, dst); }
   taa() { const u = this.m.taa.uniforms; u.tCur.value = this.C.textures[0]; u.tHis.value = this.H[1].texture; u.tVel.value = this.C.textures[1]; u.uReset.value = this.reset ? 1 : 0; draw(this.r, this.m.taa, this.H[0]); this.H.reverse(); this.reset = false; return this.H[1].texture; }
-  accumulate(src, w, first) { const r = this.r; if (first) { r.setRenderTarget(this.A); r.setClearColor(0, 0); r.clear(true, false, false); } this.m.acc.uniforms.t.value = src; this.m.acc.uniforms.uW.value = w; draw(r, this.m.acc, this.A); return this.A.texture; }
+  // sum of weighted pictures, or with mean = true the running average: weight 1 / number so far
+  accumulate(src, w, first, mean, soft) { const r = this.r, A = this.m.acc.uniforms; if (soft) { A.uL.value.fromArray(soft); A.tD.value = this.depth; A.uNF.value.copy(this.rec.uNF.value); } else A.uL.value.x = 0; this.m.acc.blendDst = mean ? THREE.OneMinusSrcAlphaFactor : THREE.OneFactor; if (first) { r.setRenderTarget(this.A); r.setClearColor(0, 0); r.clear(true, false, false); } this.m.acc.uniforms.t.value = src; this.m.acc.uniforms.uW.value = w; draw(r, this.m.acc, this.A); return this.A.texture; }
   final(src, exp, sunS, t, target = null) { const r = this.r, d = this.m.down.uniforms, up = this.m.up.uniforms; let s = src, w = this.ow, h = this.oh; for (let i = 0; i < 8; i++) { d.t.value = s; d.uPx.value.set(1 / w, 1 / h); d.uFirst.value = i === 0 ? 1 : 0; draw(r, this.m.down, this.D[i]); s = this.D[i].texture; w = this.D[i].width; h = this.D[i].height; }
     let p = this.D[7]; for (let i = 6; i >= 0; i--) { up.t.value = p.texture; up.tB.value = this.D[i].texture; up.uPx.value.set(1 / p.width, 1 / p.height); up.uK.value = i > 4 ? .62 : .56; draw(r, this.m.up, this.Up[i]); p = this.Up[i]; }
     const u = this.m.fin.uniforms; u.tCol.value = src; u.tBloom.value = this.Up[0].texture; u.tBloomS.value = this.Up[1].texture; u.tL4.value = this.D[4].texture; u.tL6.value = this.D[6].texture; u.uExp.value = exp; u.uSunS.value.copy(sunS); u.uT.value = (t * 60) % 977; draw(r, this.m.fin, target); }

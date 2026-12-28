@@ -46,14 +46,24 @@ Need something in a folder you do not own? Make the smallest possible edit, keep
 - **One packed output.** Scene shaders write a single `uvec4` through `emitG()`, post.js unpacks it. Programs with several outputs are built one after the other at their first draw on Windows; with one output they are built in parallel. Keep it that way: it is 20 seconds of the first start.
 - **Program twins.** To start a compile early, use a twin with the same source, parameters and geometry attributes (`tri` from core.js), otherwise three.js builds it again.
 - **`engine/pace.js`** reads how long the graphics card works and sets the render size, then the quality level (only when Picture is on Automatic). On fast displays it draws every second or third refresh, always evenly.
-- **Game modes** in game.js: `title` (start screen, `soar()`), `shot` (opening dive), `fly`, `pause` (`g.held` remembers what was paused). `ui/hud.js` holds menu, settings and the display in flight.
+- **States** in game.js: `title` (start screen, `soar()`), `shot` (opening dive), `fly`, `photo`, `pause` (`g.held` remembers what was paused). `ui/hud.js` holds menu, settings and the display in flight, `ui/modes.js` score, marks, result card and run list, `ui/photo.js` the photo panel.
+
+## Game modes
+- **Rules without graphics, so that tools can play them:** `game/run.js` (one dive run: rings, points, medal), `game/lines.js` (the eight lines and what the medals cost), `game/hunting.js` (the hunt). `game/pilot.js` holds the test pilots; the game never loads it.
+- **Their place in the game:** `game/runs.js` and `game/hunt.js`. `g.rule` is the mode being played, null in free flight. A mode has `start`, `stop`, `step(dt)` (returns the birds caught) and `aims(put)` (what to mark on the glass). `g.begin(kind, i)` starts one in black; the bird only moves once frames come evenly, because the graphics driver needs a moment the first time.
+- **Rings and ghost:** `game/marks.js`, built during loading like everything else. Best runs are kept in the browser as `stoop.run2.<id>`, 20 places a second, 16 bits per number. After changing a line or the points, raise the number in the key.
+- **Fading light:** `uDusk` in the last pass of post.js, 0 leaves the picture untouched.
+- **Photo mode:** `game/photo.js`. Time stands still, `view.still` keeps motion blur off while the camera moves; at rest `gather(t, i, shutter, lens)` in main.js adds sample i to the picture, seen from one point of the lens and one moment of the shutter. `view.size` and `view.aspect` set size and shape. Always wait for `ready()` between batches: work that piles up at 4K crashes the page.
+
+- **Gamepad in menus:** `hud.nav()` moves the focus, `hud.press()` presses it. `g.pads` remembers which buttons were already down, so that one press never counts twice.
 
 ## Tests, from the root of your copy
 - `node tools/compare.mjs` renders 16 frames of the shot and compares them with the reference. Must say "unchanged", or be a deliberate improvement you looked at.
 - `node tools/views.mjs [names]` renders 16 places a player can fly to into `renders/views`. `--big` for 2560x1440, `--bench` for milliseconds.
 - `node tools/capture.mjs --t 5 --size 2560x1440 --sub 12 --out renders/x` for single frames. `--query game=1` opens the game.
 - `src/life/falcon-portrait.js` holds fixed close-up cameras for the falcon; its first lines say how to call it.
-- `node tools/tour.mjs --solo` flies through the city in real time and lists every late frame. `node tools/cold.mjs` measures a first visit with empty caches. `node tools/menus.mjs` clicks through all menus and takes pictures. `flighttest`, `playtest` and `soundtest` check flight, controls and sound.
+- `node tools/tour.mjs --solo` flies through the city in real time and lists every late frame. Since 29 Dec 2026 it shows one standstill of 2.0 s right after its start, with older versions of the game too: the hidden test browser waits for Windows to take the picture (`Present` in `--trace`), the game's own frame takes 13 ms. The ways a player starts (`playtest`, `modeplay`) do not show it. `node tools/cold.mjs` measures a first visit with empty caches. `node tools/menus.mjs` clicks through all menus and takes pictures. `flighttest`, `playtest` and `soundtest` check flight, controls and sound.
+- `node tools/runtest.mjs` and `node tools/hunttest.mjs` fly all lines and hunts without graphics. `node tools/modeplay.mjs runs|hunt|photo` plays each mode in the real game with mouse and keys. `node tools/modecheck.mjs` and `node tools/photos.mjs` take pictures of them. Move a building or a line, run the first one.
 - The graphics card is shared. Captures queue by themselves (two at a time); run one at a time, use crops and few frames, and `--bench` only when you need numbers.
 - First run `npm run dev` in the background once; your copy has its own port.
 

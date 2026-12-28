@@ -6,7 +6,18 @@
 
 *A real frame from the game.*
 
-> **In development.** Flying, the city, its light, the traffic, the birds, sound and menus work. Dive runs, the pigeon hunt, photo mode and good speed on laptops without a graphics card are still being built.
+> **In development.** The game is complete enough to play from start to finish. Good speed on laptops without a graphics card is still missing.
+
+## What you can do
+
+- **Fly.** No timer, the whole city.
+- **Dive runs.** Eight lines through the city, marked by rings of light. Points for speed, for passing close to walls and for pulling out late. Bronze, silver, gold, and your best run flies along as a ghost.
+- **Pigeon hunt.** Three minutes until the light goes. Flocks scatter when they see you; catches in a row are worth more.
+- **Photo mode.** Freeze any moment, walk around it with the camera, choose focus, blur and shape, and save the picture in up to 4K.
+
+![A dive run: rings of light mark the way down between two towers, the ghost of the best run flies ahead](docs/images/run.jpg)
+
+![A diving falcon in front of glass towers, taken with the photo mode](docs/images/photo.jpg)
 
 The city, the falcon, the light and the sound are all made by code. There are no 3D models, photos or recordings in this repository.
 
@@ -20,6 +31,8 @@ The city, the falcon, the light and the sound are all made by code. There are no
 | Flap and climb | W | A |
 | Roll aside | A / D | LB / RB |
 | Look back | C | Y |
+| Photo mode | P | View |
+| Again / next run | R / N | X / B |
 | Pause | Escape | Menu |
 | Full screen | F | |
 
@@ -42,7 +55,7 @@ The picture adjusts its sharpness to your graphics card by itself. Settings has 
 
 - `src/engine/` renders: light, reflections, haze, motion blur, exposure.
 - `src/city/` builds the city block by block. `src/street/` fills it with roads, traffic, people and shops.
-- `src/life/` holds the falcon and the pigeons. `src/game/` holds flight, camera, collision and input.
+- `src/life/` holds the falcon and the pigeons. `src/game/` holds flight, camera, collision, input and the modes, `src/ui/` what you see on the glass.
 - `tools/` holds the tests: flight, play-through, picture comparison and speed.
 
 More in [ARCHITECTURE.md](ARCHITECTURE.md). The plan and what is still missing are in [GAME_PLAN.md](GAME_PLAN.md).

@@ -1,0 +1,16 @@
+// The pigeon hunt in the game: clock, chain, fading light and the marks that show where the flocks are.
+import * as THREE from 'three';
+import { Hunt, HUNT } from './hunting.js';
+const AT = [0, 118, -262], MED = ['', 'Bronze', 'Silver', 'Gold'], MEDALS = [3000, 8000, 16000], v = new THREE.Vector3(), clock = (s) => `${Math.floor(Math.ceil(s) / 60)}:${String(Math.ceil(s) % 60).padStart(2, '0')}`, f = (x) => x.toLocaleString('en-US');
+export class Hunting {
+  constructor({ F, flock, hud, snd, store, save, dusk }) { Object.assign(this, { F, flock, hud, snd, save, dusk }); this.H = new Hunt(); this.best = +store('hunt2', 0) || 0; this.on = false; this.marks = []; }
+  start() { this.H.reset(); this.F.launch(v.set(...AT), new THREE.Vector3(0, -.06, -1), 22); this.on = true; this.age = 0; this.dusk(0); this.hud?.card(null); this.hud?.say('Pigeon hunt', 2.6); }
+  stop() { this.on = false; this.dusk(0); this.hud?.board(null); this.hud?.card(null); this.hud?.marks([]); }
+  before(dt) { if (!this.H.done) this.H.see(dt, this.F, this.flock); }
+  // returns how many were caught in this frame
+  step(dt) { const H = this.H, U = this.hud; this.age += dt; let got = 0; H.step(dt, this.F, this.flock, (what, n, pts) => { if (what === 'catch' || what === 'dive') { got += n; this.snd?.chime(Math.min(12, H.run)); U?.say(`${n > 1 ? n + ' at once ' : what === 'dive' ? 'From a dive ' : ''}+${f(pts)}`, 1.3); } else if (what === 'dusk') U?.say('The light is going', 2); else if (what === 'done') this.finish(); }); this.dusk(H.dusk);
+    if (U && !H.done) { U.board({ big: clock(H.left), unit: '', points: H.points, text: H.mult > 1 ? `Chain x${H.mult}` : this.best ? `Your best: ${f(this.best)}` : `Bronze from ${f(MEDALS[0])}`, bar: H.mult > 1 ? H.chain / HUNT.chain : 0 }); U.tip(this.age > 1 && !H.birds && this.age < 14 ? 'Fly right through a flock. The ring shows the bird you are after' : ''); } return got; }
+  // marks on the glass: the bird the eyes are on, and the three nearest flocks further away
+  aims(put) { const H = this.H, S = this.F.S; if (H.done) return; if (H.eye.i >= 0) put('lock', H.eye.x, H.eye.y + .05, H.eye.z, H.eye.d); const L = this.marks; L.length = 0; for (const q of this.flock.flocks) { if (q.state === 'away' || q.n < 5) continue; const d = q.c.distanceTo(S.p); if (d > 34 && d < 330) L.push([d, q]); } L.sort((a, b) => a[0] - b[0]); for (let i = 0; i < Math.min(3, L.length); i++) put('flock', L[i][1].c.x, L[i][1].c.y + 1.5, L[i][1].c.z, L[i][0]); }
+  finish() { const H = this.H, m = H.points >= MEDALS[2] ? 3 : H.points >= MEDALS[1] ? 2 : H.points >= MEDALS[0] ? 1 : 0, old = this.best, better = H.points > old; if (better) { this.best = H.points; this.save('hunt2', H.points); } this.snd?.fanfare(m); const U = this.hud; if (!U) return; U.board(null); U.tip(''); U.marks([]); U.card({ title: m ? MED[m] : 'The light is gone', medal: m, points: f(H.points), lead: better && old ? `New best, ${f(H.points - old)} more than before.` : !better && old ? `Your best is ${f(old)}.` : m < 3 ? `${MED[m + 1]} from ${f(MEDALS[m])}.` : 'The best there is.', rows: [['Pigeons', H.birds], ['Longest chain', H.longest], ['Caught from a dive', H.dives]], keys: [['R', 'again'], ['Esc', 'menu']] }); }
+}
