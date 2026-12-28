@@ -62,19 +62,21 @@ ${SHADOW}
 ${VOLUME}vec3 ambient(vec3 p,vec3 n){return volIrr(p+n*1.6,n);}
 vec3 ambient1(vec3 p,vec3 n){return volIrr1(p+n*1.6,n);}
 // --- traced city reflections against the building massing
-// style<.5: glass tower, else masonry
-vec3 proxyShade(vec3 p,vec3 n,vec3 rd,float style,float seed,float fw,vec3 irr,float sv,vec3 second){
+/* A building as a mirror shows it: its own colour, its rows of windows, some rooms lit. style: below .5 glass, else masonry, with colour and kind of
+   windows packed into the number (lookOf below). w: size of the pixel on that wall, along and up. second: what its own windows mirror */
+vec3 proxyShade(vec3 p,vec3 n,vec3 rd,float style,float seed,vec2 w,vec3 irr,float sv,vec3 second){
   vec3 sunE=uSunCol*max(dot(n,uSunDir),0.)*sv;
   if(n.y>.5){return vec3(.09,.085,.08)*(irr+sunE)/PI;}
-  vec2 q=abs(n.x)>.5?p.zy:p.xy; vec2 per=style<.5?vec2(1.5,3.9):vec2(3.2,3.7);
-  float gx=style<.5?pulse(q.x/per.x,.05,.95,fw/per.x):pulse(q.x/per.x,.22,.78,fw/per.x);
-  float gy=style<.5?pulse(q.y/per.y,.06,.8,fw/per.y):pulse(q.y/per.y,.26,.84,fw/per.y);
-  float g=gx*gy; vec2 id=floor(q/per); float r=h12(id+seed*91.); float lit=step(.52,r); 
-  lit=mix(lit,.46,smoothstep(1.5,6.,fw));
-  vec3 wc=mix(vec3(1.,.56,.24),vec3(1.,.8,.55),fract(r*17.))*(.35+.65*fract(r*7.3));
-  vec3 alb=style<.5?vec3(.05,.06,.065):mix(vec3(.42,.36,.29),vec3(.3,.17,.12),step(.6,fract(seed*3.7)));
-  float f=.06+.94*pow(1.-abs(dot(n,rd)),5.); if(style<.5)f=max(f,.22);
-  return mix(alb*(irr+sunE)/PI,wc*lit*(style<.5?.34:.5)*(1.-f)+second*f,g);}
+  bool gl=style<.5; uint k=uint(abs(style)+.5); vec3 col=vec3(k&63u,k>>6&63u,k>>12&63u)/63.; col*=col; uint ty=k>>18;
+  /* bay, storey, left and right edge of the window, its bottom and top */
+  vec2 per=gl?vec2(1.5,3.9):ty==1u?vec2(1.6,3.6):ty==2u?vec2(3.2,3.8):vec2(2.9,3.3); vec4 e=gl?vec4(.03,.97,.27,.99):ty==1u?vec4(.02,.98,.40,.95):ty==2u?vec4(.24,.76,.28,.86):ty==3u?vec4(0):vec4(.29,.71,.28,.82); /* 3: a wall without windows */
+  vec2 q=(abs(n.x)>.5?p.zy:p.xy)/per; w/=per; float gx=pulse(q.x,e.x,e.y,w.x),gy=pulse(q.y,e.z,e.w,w.y),far=smoothstep(.35,1.3,max(w.x*(gl?.25:1.),w.y));
+  vec2 id=floor(q); float r=h12(vec2(gl?floor(id.x*.25):id.x,id.y)+seed*91.),fy=sat((q.y-id.y-e.z)/(e.w-e.z)),lv=fract(r*7.3);
+  /* rooms: a third is lit, few of them brightly, all of them from the ceiling. In the dark ones the light of the street falls on blinds */
+  vec3 room=mix(vec3(1.,.60,.28),vec3(1.,.82,.58),fract(r*17.))*mix(step(.64,r)*(.2+1.5*lv*lv*lv)*(.45+.9*fy),.22,far)*(gl?.62:.95)+vec3(.30,.28,.24)*irr/PI*mix(step(lv*1.7,1.-fy),.3,far)*.45;
+  vec3 f0=gl?col*.36+.07:vec3(.06),f=f0+(1.-f0)*pow(1.-abs(dot(n,rd)),5.); if(!gl)room*=1.-.8*pulse(q.x,.48,.52,w.x); /* the bar in the middle of a sash */
+  vec3 pane=room*(1.-f)*(gl?gy:1.)+second*f,wall=(gl?vec3(.05,.06,.065):col*(.86+.14*gx))*(irr*.85+sunE)/PI;
+  return mix(wall,pane,gl?gx:gx*gy);}
 float hgS(float mu){const float g=.80;return (1.-g*g)/(4.*PI*pow(1.+g*g-2.*g*mu,1.5));}
 // sun-lit haze picked up along a reflected ray
 vec3 rayHaze(vec3 p,vec3 rd,float t){float L=min(t,420.); return uSunCol*vec3(1.,.80,.58)*hgS(dot(rd,uSunDir))*(1.-exp(-L*.0011))*(.5*sunVis1(p+rd*L*.35)+.5*sunVis1(p+rd*L*.8));}
@@ -91,14 +93,15 @@ vec3 traceRefl(vec3 p,vec3 n,vec3 rd,float rough,float px,out float hitT){
   vec3 hp=p+rd*t,hn=wall?boxNormal(hp,id):vec3(0,1,0),irr=ambient1(hp,hn),c; float sv=sunVis1(hp+hn*.6);
   if(!wall)c=groundRefl(hp,irr,sv);
   else{ float st=BOXA(id).w; vec3 rr=reflect(rd,hn),sec;
-    if(st<.5&&uBounces>1){ vec2 q=(abs(hn.x)>.5?hp.zy:hp.xy)/vec2(1.5,3.9); vec2 w=h22(floor(q)+BOXB(id).w*31.)-.5+(fract(q)-.5)*1.2; rr=normalize(rr+(abs(hn.x)>.5?vec3(0,w.y,w.x):vec3(w.x,w.y,0))*.018);
+    if(st<.5&&uBounces>1){ vec2 q=(abs(hn.x)>.5?hp.zy:hp.xy)/vec2(1.5,3.9); vec2 w=h22(floor(q)+BOXB(id).w*31.)-.5+(fract(q)-.5)*.9; rr=normalize(rr+(abs(hn.x)>.5?vec3(0,w.y,w.x):vec3(w.x,w.y,0))*.007);
       float t2=1e5; int i2=traceBoxes(hp+hn*.08,rr,t2); float g2=rr.y<-1e-4?-hp.y/rr.y:1e6; bool w2=i2>=0&&t2<g2; t2=min(t2,g2);
       if(t2<1e5){ vec3 h2=hp+rr*t2,n2=w2?boxNormal(h2,i2):vec3(0,1,0),ir2=ambient1(h2,n2);
         if(w2){ bool gl=BOXA(i2).w<.5; sec=(gl?vec3(.10,.115,.13):vec3(.36,.31,.25))*ir2/PI+vec3(1.,.62,.32)*.035; if(gl)sec+=(.16+.62*smoothstep(-.1,.9,-rr.z))*sky(normalize(vec3(-rr.x*.3,abs(rr.y)*.35+.05,rr.z)),4.)*smoothstep(-10.,190.,h2.y); }
         else sec=groundRefl(h2,ir2,sunVis1(h2+vec3(0,.5,0))); }
       else sec=sky(rr,3.); sec+=rayHaze(hp,rr,t2); }
     else sec=sky(normalize(vec3(rr.x,abs(rr.y)+.02,rr.z)),4.)*mix(.3,1.,smoothstep(20.,260.,hp.y+rr.y*120.));
-    c=proxyShade(hp,hn,rd,st,BOXB(id).w,max(t*(px+rough*rough*1.5),.02),irr,sv,sec);
+    /* size of this pixel on the wall in the mirror: it grows over the whole way from the eye, and at a slant */ vec2 fw=(distance(p,uCam)*px+t*(px+rough*rough*1.5)+.01)*(1.+abs(vec2(abs(hn.x)>.5?rd.z:rd.x,rd.y))/max(abs(dot(hn,rd)),.04));
+    c=proxyShade(hp,hn,rd,st,BOXB(id).w,fw,irr,sv,sec);
     c=mix(c,sky(normalize(vec3(rd.x,.04,rd.z)),5.),1.-exp(-t*.00045)); }
   return c+rayHaze(p,rd,t);}
 #endif
@@ -110,17 +113,17 @@ vec3 sunSpec(vec3 n,vec3 v,vec3 f0,float rough,float nl){if(nl<=0.)return vec3(0
   // widen by the solar disc so mirror glints stay finite
   a=min(1.,a+.0050);
   return min(D_GGX(sat(dot(n,h)),a)*V_SG(nl,max(dot(n,v),1e-3),a),140.)*F_S(f0,sat(dot(v,h)))*nl*uSunCol;}
-// warped window-shaped light patches thrown by sunlit curtain walls onto shaded facades
+/* Light on shaded walls thrown by the windows opposite. Every pane mirrors the low sun as one soft patch, a little out of line with its neighbours,
+   narrow and bright where the glass is bowed inwards, wide and pale where it is bowed outwards. Far away only the mean brightness is left. */
 vec3 glassCaustics(vec3 p,vec3 n){
   if(abs(n.y)>.7||p.y<2.)return vec3(0);
-  float side=n.x!=0.?sign(n.x):1.; vec3 L=normalize(vec3(side*.62,.32,-.42*sign(-n.z+.001)*(abs(n.z)>.5?-1.:1.)));
-  float nl=max(dot(n,L),0.); vec2 q=(abs(n.x)>.5?p.zy:p.xy); 
-  q+=vec2(vn2(q*.11),vn2(q*.09+9.))*3.4+vec2(vn2(q*.6+3.),vn2(q*.5+5.))*.5; q.x+=q.y*.32;
-  vec2 g=q/vec2(3.4,5.2); vec2 id=floor(g),f=fract(g)-.5; float r=h12(id+7.);
-  float zone=smoothstep(.56,.72,vn2(p.zy*vec2(.021,.013)+p.x*.02+4.7)); 
-  vec2 b=smoothstep(vec2(.46,.44),vec2(.26,.3),abs(f)*(1.+.5*vn2(q*1.3)));
-  float edge=1.+1.4*smoothstep(.2,.0,abs(abs(f.x)-.3)); 
-  return uSunCol*vec3(.95,1.02,1.1)*nl*zone*b.x*b.y*step(.35,r)*(.3+.7*fract(r*9.))*edge*.30*smoothstep(6.,60.,p.y);}
+  const vec2 P=vec2(3.1,3.9); vec2 q=abs(n.x)>.5?p.zy:p.xy; q.x+=q.y*.09; vec2 id=floor(q/P),f=q-(id+.5)*P,c=(id+.5)*P;
+  float zone=smoothstep(.55,.68,vn2(vec2(c.x*.021+(abs(n.x)>.5?p.x:p.z)*.02,c.y*.015)+4.7)); if(zone<=0.)return vec3(0);
+  float w=distance(p,uCam)*.0011/max(abs(dot(n,normalize(p-uCam))),.1); vec4 r=vec4(h22(id+7.),h22(id+31.)); f-=(r.xy-.5)*.6; f+=vec2(f.y,-f.x*.6)*(r.z-.5)*.24;
+  float bow=r.w*1.5-.75; vec2 h=vec2(.86,1.30)*(1.-.28*bow); f.x*=1.+bow*.30*f.y*f.y/(h.y*h.y); f.y*=1.+bow*.12*f.x*f.x/(h.x*h.x);
+  float s=.17+w; vec2 e=h-abs(f),b=smoothstep(-s,s,e); float d=min(e.x,e.y),fold=exp(-(d-.16)*(d-.16)/(.012+w*w)); /* the brighter fold just inside the edge */
+  float k=mix(b.x*b.y*step(.16,fract(r.x*37.+r.w))*(.62+.75*fold*sat(.4+bow))/(h.x*h.y),.40,smoothstep(.55,1.7,w));
+  return uSunCol*vec3(.86,1.0,1.25)*k*zone*.21*smoothstep(6.,60.,p.y);}
 `;
 
 export const OUTS = /* glsl */`
@@ -192,4 +195,8 @@ export const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return 
 // the buildings that reflections, bounce light, sun tests and culling (cull.js) can see: [{ min, max, style, seed }], several thousand are fine
 // Machinery and masts on the roofs are too small to matter for light, but make up a third of the list: rays do without what stands above the street and is smaller than 60 square metres
 const matters = (b) => { const h = b.max[1] - b.min[1], a = Math.max(b.max[0] - b.min[0], b.max[2] - b.min[2]) * h; return b.min[1] < 2 || a >= (b.thin ? 180 : 60); };
-export function setBoxes(list) { U.uBoxN.value = list.length; setBoxes.info = buildGrid(list.length > 5000 ? list.filter(matters) : list); occluders(list); return list; }
+// The style number of a building also says what it looks like in a mirror: 6 bits per channel of its colour, then how its windows are laid out (0 single ones, 1 ribbons, 2 between piers, 3 none).
+// Glass gets a negative number, so that "style < .5" goes on meaning glass everywhere
+export const lookOf = (glass, [r, g, b], kind = 0) => { const q = (v) => Math.max(0, Math.min(63, Math.round(Math.sqrt(Math.max(v, 0)) * 63))), k = q(r) | q(g) << 6 | q(b) << 12 | kind << 18; return glass ? -k : Math.max(1, k); };
+const PLAIN = [lookOf(1, [.55, .66, .74]), lookOf(0, [.42, .36, .29])];
+export function setBoxes(list) { U.uBoxN.value = list.length; setBoxes.info = buildGrid((list.length > 5000 ? list.filter(matters) : list).map((b) => ({ min: b.min, max: b.max, seed: b.seed, style: b.look ?? PLAIN[b.style < .5 ? 0 : 1] }))); occluders(list); return list; }
