@@ -4,7 +4,7 @@ import { GB, Inst, M4 } from '../city/geo.js';
 import { L } from '../city/textures.js';
 import { SHADE } from '../city/materials.js';
 import { HALF } from '../city/city.js';
-import { canvasTex, rbox, Kind, Swarm } from './street-kit.js';
+import { canvasTex, rbox, Kind, Swarm, chunks } from './street-kit.js';
 
 const S = 4096;
 // mode m: 0 internally lit acrylic box, 1 painted panel under gooseneck lamps, 3 channel letters
@@ -103,6 +103,6 @@ export function buildSigns(group, city, emit, lamps, R, kind) {
     const z = -272, x1 = -HALF, x0 = -HALF + 4.2, W = [1., .66, .30]; k.set(L.METAL, [.55, .10, .05], .35, 1.0); for (const [a, b] of [[5.32, 5.52], [7.12, 7.34]]) rbox(k, x1, a, z - 6.6, x0 + .1, b, z + 6.6, .04); steel([.05, .045, .045]); k.box(x1, 5.5, z - 6.46, x0 - .02, 7.14, z + 6.46); k.set(L.METAL, [.62, .45, .20], .8, .8); for (const o of [0, .12]) rbox(k, x1, 7.34 + o, z - 5.6 + o * 9, x0 - .3 - o * 3, 7.44 + o, z + 5.6 - o * 9, .03);
     face([x0 + .005, 6.32, z], [0, 0, -1], 12.5, 1.56, RECT.bill(3), 0, 1.5); for (const f of [1, -1]) face([(x0 + x1) / 2, 6.32, z + f * 6.475], [f, 0, 0], 3.9, 1.56, RECT.side, 0, 1.5);
     for (const y of [5.42, 7.23]) { for (let i = 0; i < 44; i++) lamps.disc([x0 + .105, y, z - 6.4 + i * .298], [1, 0, 0], .042, .042, W, 9 + (i % 3 ? 0 : 7), 2); for (let i = 0; i < 14; i++) for (const f of [1, -1]) lamps.disc([x1 + .2 + i * .298, y, z + f * 6.605], [0, 0, f], .042, .042, W, 9 + (i % 3 ? 0 : 7), 2); } for (let a = 0; a < 9; a++) for (let b = 0; b < 27; b++) lamps.disc([x1 + .35 + a * .45, 5.31, z - 6.1 + b * .47], [0, -1, 0], .05, .05, [1., .70, .36], 16, 2); emit.push({ p: [-11, 4.6, z], r: 2.6, c: [6, 3.8, 1.8] }); blade(8, -1, -264.6, 8.2, 10.5); }
-  const flush = () => { for (const [q, m, n] of [[k, city.solid, 'sign-steel'], [g, city.dbl, 'awnings']]) { const o = new Inst().add(M4(0, 0, 0)).mesh(q.build(), m, n); o.frustumCulled = false; group.add(o); } };
+  const flush = () => { for (const [q, m, n] of [[k, city.solid, 'sign-steel'], [g, city.dbl, 'awnings']]) { chunks(group, new Inst().add(M4(0, 0, 0)).mesh(q.build(), m, n), 180, 420); } };
   return { face, faces, fronts, steel: k, cloth: g, flush };
 }

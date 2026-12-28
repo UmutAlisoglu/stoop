@@ -3,7 +3,7 @@ import { mat, rng } from '../engine/core.js';
 import { GB, Inst, M4 } from '../city/geo.js';
 import { L } from '../city/textures.js';
 import { HALF, BLOCK } from '../city/city.js';
-import { rbox as roundBox, Swarm, Kind, Pool, SUNSOFT } from './street-kit.js';
+import { rbox as roundBox, Swarm, Kind, Pool, SUNSOFT, chunks } from './street-kit.js';
 import { RECT } from './street-signs.js';
 
 // every small emitter in the street: type 1 LED street light, 2 bulb, 3 traffic lens, 4 don't-walk hand, 5 walking figure
@@ -59,8 +59,8 @@ export function makeKinds(group, city, lamps) {
   // name: [near, middle, far] switch distances, cull radius, height of the centre, capacity
   const D = { lamp: [40, 130, 620, 5, 5, 320], mast: [45, 140, 700, 8, 4, 60], post: [40, 130, 420, 3, 3, 120], hydrant: [22, 60, 200, 1, .5, 90], bin: [22, 60, 200, 1, .5, 90], stack: [60, 160, 500, 3, 2, 8], news: [22, 60, 200, 1, .7, 160], bollard: [18, 50, 160, 1, .5, 220], bike: [22, 60, 190, 1.2, .6, 160], cart: [40, 110, 300, 2.5, 1.2, 12], bags: [22, 60, 200, 1.6, .4, 90], board: [25, 70, 160, 1, .6, 90], planter: [22, 60, 200, 1, .5, 120], meter: [22, 60, 160, 1, .8, 120], sign: [25, 80, 170, 1.8, 1.5, 160], shed: [40, 120, 420, 3, 2, 160], rail: [35, 110, 300, 4, .8, 16], hatch: [20, 60, 120, 1.5, .1, 60], mailbox: [22, 60, 200, 1, .7, 40], vent: [30, 80, 200, 2, .5, 30], crate: [20, 55, 140, 1, .4, 60] };
   for (const n in D) { const [a, b, c, r, h, cap] = D[n], m = two[n] ? city.dbl : city.solid; K[n] = new Kind(group, n, [{ geo: A[n], mat: m, to: a, cap: Math.ceil(cap * .4) + 4 }, { geo: B[n], mat: m, to: b, cap }, { geo: C[n], mat: m, to: c, cap: cap * 2 }], r, h); K[n].geo = B[n]; }
-  const lm = leafMat(), S = [11, 29, 47], far = tree(29, 3, 7, .5); { const [w, f] = far; K.farWood = new Pool(group, w, city.solid, 500, 'tree-far'); K.farLeaf = new Pool(group, f, lm, 500, 'leaf-far'); }
-  K.wood = []; K.leaf = []; S.forEach((sd, i) => { const n = tree(sd), m = tree(sd, 4, 3, .5); K.wood.push(new Kind(group, 'tree' + i, [{ geo: n[0], mat: city.solid, to: 38, cap: 24 }, { geo: m[0], mat: city.solid, to: 130, cap: 80 }, { pool: K.farWood, to: 520 }], 3.5, 4)); K.leaf.push(new Kind(group, 'leaf' + i, [{ geo: n[1], mat: lm, to: 38, cap: 24 }, { geo: m[1], mat: lm, to: 130, cap: 80 }, { pool: K.farLeaf, to: 520 }], 3.5, 4)); K.wood[i].geo = m[0]; K.leaf[i].geo = n[1]; });
+  const lm = leafMat(), S = [11, 29, 47], far = tree(29, 3, 11, .5); { const [w, f] = far; K.farWood = new Pool(group, w, city.solid, 500, 'tree-far'); K.farLeaf = new Pool(group, f, lm, 500, 'leaf-far'); }
+  K.wood = []; K.leaf = []; S.forEach((sd, i) => { const n = tree(sd), m = tree(sd, 4, 3, .5); K.wood.push(new Kind(group, 'tree' + i, [{ geo: n[0], mat: city.solid, to: 38, cap: 24 }, { geo: m[0], mat: city.solid, to: 130, cap: 80 }, { pool: K.farWood, to: 430 }], 3.5, 4)); K.leaf.push(new Kind(group, 'leaf' + i, [{ geo: n[1], mat: lm, to: 38, cap: 24 }, { geo: m[1], mat: lm, to: 130, cap: 80 }, { pool: K.farLeaf, to: 430 }], 3.5, 4)); K.wood[i].geo = m[0]; K.leaf[i].geo = n[1]; });
   K.spot = lamps.live(group); K.well = new Kind(group, 'stairwell', [{ geo: wellGeo(), mat: wellMat(), to: 260, cap: 24 }], 3, 0); return K; }
 
 // more things for the side streets
@@ -112,7 +112,7 @@ export function buildProps(group, K, glow, city, emit, steam, lamps, signs, fron
   for (const [x, z] of [[2.9, -207], [-6.1, -282], [6.2, -334], [-3.1, -128], [3.1, -392]]) { at('stack', x, 0, z); steam.push({ p: [x, 3.9, z], size: 2.6, rate: 1.5, kind: 0 }); }
   for (const [x, z] of [[-3.3, -214], [5, -238], [-7.6, -246], [.6, -262], [7, -271], [-2.2, -304], [3.4, -316], [-7.2, -339], [1.4, -358], [-4.8, -372], [6.6, -386], [0, -420], [-5, -450], [4.4, -476], [2.6, -118], [-5.4, -96], [6, -60], [-3, -8], [4, 24], [-6.5, 52], [-2, -545], [5, -610]]) steam.push({ p: [x, .1, z], size: 1.9 + R(), rate: 1, kind: 0 });
   delete steam.cart;
-  { const o = new Inst().add(M4(0, 0, 0)).mesh(k.build(), city.solid, 'street-steel'); o.frustumCulled = false; group.add(o); }
+  { chunks(group, new Inst().add(M4(0, 0, 0)).mesh(k.build(), city.solid, 'street-steel'), 200, 420); }
   // light washing over the pavement from windows and lamps
   const gl = new Swarm(glow, true); for (const [x, z, r, c] of pools) gl.add(x, .175, z, 0, 1, [...c, 1], [0, 0, r, 1], r); for (const [s, z, w, c] of fronts) gl.add(s * 13.9, .175, z, s > 0 ? -Math.PI / 2 : Math.PI / 2, 1, [...c.map((v) => v * .15), 1], [0, 0, w, 0], w + 4);
   const all = [...Object.values(P), ...TR.flat()], cast = all.map((S) => S.casters(S.kind.geo)).filter(Boolean); for (const m of cast) group.add(m); all.push(gl);

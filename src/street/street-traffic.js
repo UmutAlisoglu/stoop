@@ -15,18 +15,21 @@ const mod = (a, n) => ((a % n) + n) % n, fr = (v) => v - Math.floor(v);
 export function buildTraffic(group, fxg, td, streets, game) {
   const R = rng(4242), dec = decals(), mats = {}; for (const k of TN) mats[k] = [carMat(k, dec), carMat(k, dec, true)];
   const fm = farMat(), farP = [0, 1, 2].map((i) => new Pool(group, farGeo(i), fm, 500, 'car-far' + i)), bare = [0, 1].map((i) => new Pool(group, farGeo(i * 2, 1), fm, i ? 900 : 2600, 'car-dot' + i)), sil = { sedan: 0, csuv: 1, mini: 1, fsuv: 1, van: 2, bus: 2, cab: 2 };
-  const body = TN.map((k) => new Kind(group, k, [{ geo: carGeo(k, 0), mat: mats[k][0], to: 32, cap: 24 }, { geo: carGeo(k, 1), mat: mats[k][0], to: 105, cap: 90 }, { geo: carGeo(k, 2), mat: mats[k][1], to: 210, cap: 120 }, { pool: farP[sil[k]], to: 620, scale: [TYPES[k].W, TYPES[k].H, TYPES[k].L] }, { pool: bare[sil[k] >> 1], to: 4200, scale: [TYPES[k].W, TYPES[k].H, TYPES[k].L] }], TYPES[k].L / 2 + 1, .8));
+  const body = TN.map((k) => new Kind(group, k, [{ geo: carGeo(k, 0), mat: mats[k][0], to: 22, cap: 24 }, { geo: carGeo(k, 1), mat: mats[k][0], to: 85, cap: 90 }, { geo: carGeo(k, 2), mat: mats[k][1], to: 175, cap: 120 }, { pool: farP[sil[k]], to: 620, scale: [TYPES[k].W, TYPES[k].H, TYPES[k].L] }, { pool: bare[sil[k] >> 1], to: 3200, scale: [TYPES[k].W, TYPES[k].H, TYPES[k].L] }], TYPES[k].L / 2 + 1, .8));
   // one roof sign and one advertising board fit every cab: they are set on its roof
   const S0 = TYPES.sedan, gear = [0, 1].map((ad) => new Kind(group, 'gear' + ad, [{ geo: taxiGear(S0, ad, 0), mat: mats.sedan[0], to: 46, cap: 60 }, { geo: taxiGear(S0, ad, 1), mat: mats.sedan[0], to: 300, cap: 300 }], 1.2, 1.6)), lift = TT.map((T) => [-.22, .10].map((z) => roofAt(T, z) - roofAt(S0, z)));
   const F = fxMaterials(td), fx = {}; for (const k in F) fx[k] = new Kind(fxg, 'fx-' + k, [{ geo: fxQuad(), mat: F[k], to: k === 'glow' ? 1500 : k === 'shade' ? 270 : k === 'beam' ? 170 : 150, cap: k === 'shade' ? 2200 : 700 }], k === 'beam' ? 26 : k === 'streak' ? 30 : k === 'spill' ? 7 : 6, 0, k === 'shade' ? -9 : -5);
 
   // ---- one car and every light it throws
-  const A = new Float32Array(REC); const w = (K, a, i0, i1, i2, i3, t2, t3) => { const x = A[0], z = A[2]; A[0] = x + A[4] * a; A[2] = z + A[3] * a; A[8] = i0; A[9] = i1; A[10] = i2; A[11] = i3; A[14] = t2; A[15] = t3; K.put(A, 0); A[0] = x; A[2] = z; };
-  const draw = (ty, x, z, c, n, vx, vz, brake, code, seed, r, g, b, kind, cab, lit, long) => { const dx = x - eye.x, dz = z - eye.z, d2 = (dx * dx + dz * dz + eye.y * eye.y) * eye.k2; if (d2 > 1.6e7) return; const T = TT[ty];
-    A[0] = x; A[1] = 0; A[2] = z; A[3] = c; A[4] = n; A[5] = A[6] = A[7] = 1; A[8] = r; A[9] = g; A[10] = b; A[11] = d2 > 67600 && !lit ? -1 : kind; A[12] = vx; A[13] = vz; A[14] = brake + 2 * code; A[15] = seed; body[ty].put(A, 0); if (d2 > 9e4) return;
+  const A = new Float32Array(REC); // shadow, long shadow, headlight pool, its streak, tail streak and spill (dark, braking) of every type: distance ahead, then aI and aT.zw
+  const FX = TT.map((T, ty) => { const box = ty === BOX, hx = T.W / 2 - .30, L0 = box ? -T.L / 2 : T.zr; return new Float32Array([box ? 0 : (T.zf + T.zr) / 2, 0, .86, 0, 0, T.W / 2, T.L / 2, 0, T.H, .80, 26, 0, T.W / 2 - .06, T.L / 2, T.zf, 1, .82, .58, ty === BUS || box ? .36 : .30, hx, .7, T.zf - .1, 1, .88, .70, 10, hx, .74, L0 + .05, 1, .020, .008, -2.5, hx + .02, box ? .7 : .95, L0 + .05, 1, .020, .008, -13, hx + .02, box ? .7 : .95, L0, 1, .012, .004, .09, hx, 0, L0, 1, .012, .004, .55, hx, 0]); });
+  const w = (K, F, o) => { const x = A[0], z = A[2], a = F[o *= 7]; A[0] = x + A[4] * a; A[2] = z + A[3] * a; A[8] = F[o + 1]; A[9] = F[o + 2]; A[10] = F[o + 3]; A[11] = F[o + 4]; A[14] = F[o + 5]; A[15] = F[o + 6]; K.put(A, 0); A[0] = x; A[2] = z; };
+  // A holds place, heading, colour, trade, velocity, brake + 2 x indicator and seed. Fractions travel in this array only: as arguments every one would be a new object
+  const draw = (ty, cab, lit, long, brake) => { const dx = A[0] - eye.x, dz = A[2] - eye.z, d2 = (dx * dx + dz * dz + eye.y * eye.y) * eye.k2; if (d2 > 1.6e7) return; const T = TT[ty], seed = A[15];
+    A[1] = 0; A[5] = A[6] = A[7] = 1; if (d2 > 67600 && !lit) A[11] = -1; body[ty].put(A, 0); if (d2 > 9e4) return;
     if (cab) { const ad = seed * 7.3 % 1 < .34 ? 1 : 0; A[1] = lift[ty][ad]; A[11] = 1; gear[ad].put(A, 0); A[1] = 0; }
-    if (d2 > 72900) return; w(fx.shade, ty === BOX ? 0 : (T.zf + T.zr) / 2, 0, .86, 0, 0, T.W / 2, T.L / 2); if (long) { const r0 = fx.shade.r; fx.shade.r = 28; w(fx.shade, 0, T.H, .80, 26, 0, T.W / 2 - .06, T.L / 2); fx.shade.r = r0; }
-    if (!lit || d2 > 28900) return; const hx = T.W / 2 - .30, L0 = ty === BOX ? -T.L / 2 : T.zr; w(fx.beam, T.zf, 1, .82, .58, ty === BUS || ty === BOX ? .36 : .30, hx, .7); w(fx.streak, T.zf - .1, 1, .88, .70, 10, hx, .74); w(fx.streak, L0 + .05, 1, .020, .008, brake > .5 ? -13 : -2.5, hx + .02, ty === BOX ? .7 : .95); w(fx.spill, L0, 1, .012, .004, brake > .5 ? .55 : .09, hx, 0); };
+    if (d2 > 72900) return; const F = FX[ty]; w(fx.shade, F, 0); if (long) { const r0 = fx.shade.r; fx.shade.r = 28; w(fx.shade, F, 1); fx.shade.r = r0; }
+    if (!lit || d2 > 28900) return; w(fx.beam, F, 2); w(fx.streak, F, 3); w(fx.streak, F, brake ? 5 : 4); w(fx.spill, F, brake ? 7 : 6); };
 
   // ---- the cast of the shot: the queue on the main street, its parked cars, and what crosses it
   const all = []; const pick = (o) => { const k = R(); if (k < (o.cab ?? .4)) { const q = R(); return ['sedan', 'csuv', 'mini'][q < .42 ? 0 : q < .80 ? 1 : 2]; } const q = R(); let t = q < .30 ? 'sedan' : q < .56 ? 'csuv' : q < .64 ? 'mini' : q < .82 ? 'fsuv' : q < .92 ? 'van' : q < .97 ? 'cab' : 'bus'; if (o.small && (t === 'cab' || t === 'bus')) t = 'fsuv'; if (t === 'bus' && !o.bus) t = 'cab'; return 'x' + t; };
@@ -48,29 +51,28 @@ export function buildTraffic(group, fxg, td, streets, game) {
 
   // ---- everybody else obeys the signals: a tile of 4 x 4 blocks for the whole grid, and in the game the main street too
   const sim = new Sim(), main = game ? mainSim(all, put) : null;
-  // colour and trade of a simulated car, different in every tile
-  const look = (h, ty, cab, o) => { const a = fr(h * 137.31), b = fr(h * 971.7), c = fr(h * 3571.3); o.cab = cab; if (cab) { o.col = YEL; o.kind = 1; } else if (ty === VAN || ty === BOX) { o.col = a < .72 ? W0 : a < .86 ? W1 : W2; o.kind = ty === BOX || b < .8 ? 2 + Math.floor(c * 6) : 0; } else if (ty === BUS) { o.col = W3; o.kind = 0; } else { o.col = PAL[Math.floor(a * (ty === FSUV ? 4 : PAL.length))]; o.kind = 0; } return o; }; const W0 = [.60, .60, .58], W1 = [.40, .40, .38], W2 = [.13, .16, .22], W3 = [.5, .5, .5], Q = { col: YEL, kind: 0, cab: 0 };
-  const simCar = (S, i, x, z, h, vx, vz, seed, o) => { const code = S.blink[i] || 1; draw(S.type[i], x, z, Math.cos(h), Math.sin(h), vx, vz, S.brk[i] > 0 ? 1 : 0, code, seed, o.col[0], o.col[1], o.col[2], o.kind, o.cab, 1, 1); };
+  const H1 = new Float64Array(1); // colour and trade of a simulated car, different in every tile
+  const look = (ty, cab, o) => { const h = H1[0], a = fr(h * 137.31), b = fr(h * 971.7), c = fr(h * 3571.3); o.cab = cab; if (cab) { o.col = YEL; o.kind = 1; } else if (ty === VAN || ty === BOX) { o.col = a < .72 ? W0 : a < .86 ? W1 : W2; o.kind = ty === BOX || b < .8 ? 2 + Math.floor(c * 6) : 0; } else if (ty === BUS) { o.col = W3; o.kind = 0; } else { o.col = PAL[Math.floor(a * (ty === FSUV ? 4 : PAL.length))]; o.kind = 0; } return o; }; const W0 = [.60, .60, .58], W1 = [.40, .40, .38], W2 = [.13, .16, .22], W3 = [.5, .5, .5], Q = { col: YEL, kind: 0, cab: 0 };
   const segCars = (s) => { const b = (mod(s.k, KT) * JT + mod(s.j, JT)) * 2 + (s.ax === 'x' ? 1 : 0), a = sim.a, cx = (s.x0 + s.x1) / 2, cz = (s.z0 + s.z1) / 2;
     for (let i = sim.head[b]; i >= 0; i = sim.next[i]) { const L = sim.lanes[sim.lane[i]]; if (s.k === 0 && s.ax === 'z' && L.ax === 'z') continue; // the main street has its own cars
       const x0 = sim.px[i] + (sim.x[i] - sim.px[i]) * a, z0 = sim.pz[i] + (sim.z[i] - sim.pz[i]) * a, tx = Math.round((cx - sim.x[i]) / LX), tz = Math.round((cz - sim.z[i]) / LZ), x = x0 + tx * LX, z = z0 + tz * LZ; if (!game && L.ax === 'x' && Math.abs(x) < 212 && s.j <= 14) continue;
-      const seed = hash(i, tx - sim.wx[i], -tz + sim.wz[i] + 311); simCar(sim, i, x, z, sim.ph[i] + (sim.h[i] - sim.ph[i]) * a, (sim.x[i] - sim.px[i]) / DT, (sim.z[i] - sim.pz[i]) / DT, seed, look(seed, sim.type[i], sim.cab[i], Q)); } };
+      const h = sim.ph[i] + (sim.h[i] - sim.ph[i]) * a, br = sim.brk[i] > 0 ? 1 : 0; A[15] = H1[0] = hash(i, tx - sim.wx[i], -tz + sim.wz[i] + 311); look(sim.type[i], sim.cab[i], Q); A[0] = x; A[2] = z; A[3] = Math.cos(h); A[4] = Math.sin(h); A[8] = Q.col[0]; A[9] = Q.col[1]; A[10] = Q.col[2]; A[11] = Q.kind; A[12] = (sim.x[i] - sim.px[i]) / DT; A[13] = (sim.z[i] - sim.pz[i]) / DT; A[14] = br + 2 * (sim.blink[i] || 1); draw(sim.type[i], Q.cab, 1, 1, br); } };
 
   // ---- parked cars belong to the furniture of a street segment
-  const parked = streets.use({ far: 900, put(q, o) { draw(q[o + 5], q[o], q[o + 2], q[o + 3], q[o + 4], 0, 0, q[o + 12], q[o + 13], q[o + 15], q[o + 8], q[o + 9], q[o + 10], q[o + 11], q[o + 6], q[o + 13] > 1 ? 1 : 0, 0); } });
+  const parked = streets.use({ far: 900, put(q, o) { for (let i = 0; i < REC; i++) A[i] = q[o + i]; A[12] = A[13] = 0; A[14] = q[o + 12] + 2 * q[o + 13]; draw(q[o + 5] | 0, q[o + 6] | 0, q[o + 13] > 1 ? 1 : 0, 0, q[o + 12] > .5 ? 1 : 0); } });
   streets.gen.push((slot, s, r) => { if (s.ax === 'z' && s.k === 0) return; const O = { col: YEL, kind: 0, cab: 0 };
-    const park = (a0, a1, pos) => { let a = a0 + r() * 3; while (a < a1 - 5) { if (r() < .17) { a += 4 + r() * 6; continue; } const q = r(), ty = q < .30 ? 0 : q < .60 ? 1 : q < .70 ? 2 : q < .86 ? 3 : q < .95 ? VAN : BOX, L = TT[ty].L; if (a + L > a1) break; const h = r(), cab = ty < CABS && r() < .06, hz = (ty === VAN || ty === BOX) && r() < .4; look(h, ty, cab, O); pos(a + L / 2, (r() - .5) * .16, (r() - .5) * .03, ty, h, O, hz ? 4 : 1); a += L + .7 + r() * 1.3; } };
+    const park = (a0, a1, pos) => { let a = a0 + r() * 3; while (a < a1 - 5) { if (r() < .17) { a += 4 + r() * 6; continue; } const q = r(), ty = q < .30 ? 0 : q < .60 ? 1 : q < .70 ? 2 : q < .86 ? 3 : q < .95 ? VAN : BOX, L = TT[ty].L; if (a + L > a1) break; const h = r(), cab = ty < CABS && r() < .06, hz = (ty === VAN || ty === BOX) && r() < .4; H1[0] = h; look(ty, cab, O); pos(a + L / 2, (r() - .5) * .16, (r() - .5) * .03, ty, h, O, hz ? 4 : 1); a += L + .7 + r() * 1.3; } };
     const rec = (x, z, ry, ty, h, o, code) => slot.add(parked, x, 0, z, ry, [...o.col, o.kind], [0, code, 0, h], ty, o.cab ? 1 : 0, 0);
     if (s.ax === 'z') { const X = s.k * COL, dir = s.k & 1 ? -1 : 1; for (const e of [-1, 1]) park(19.5, BLOCK - 19.5, (a, u, y, ty, h, o, c) => rec(X + e * (PARK_S + u), -s.j * BLOCK - a, (dir > 0 ? 0 : Math.PI) + y, ty, h, o, c)); }
     else { const Z = -s.j * BLOCK; for (const e of [-1, 1]) { // the kerb behind every other junction stays free for buses and taxis
       const k0 = e > 0 ? s.k : s.k + 1, bay = mod(k0, 2) === 1, a0 = (k0 % 4 === 0 ? 20 : 15), a1 = COL - ((k0 + e) % 4 === 0 ? 20 : 14.5); park(bay ? BAY + 21 : a0, a1, (a, u, y, ty, h, o, c) => rec(k0 * COL + e * a, Z + e * (LANES[2] + .42 + u), e * Math.PI / 2 + y, ty, h, o, c)); } } });
 
   const tick = (t) => {
-    for (const c of all) { let x = c.x, z = c.z, vx = c.vx, vz = 0, cs = c.c, n = c.n, br = c.brake, code = 0;
+    for (let e = 0; e < all.length; e++) { const c = all[e]; let x = c.x, z = c.z, vx = c.vx, vz = 0, cs = c.c, n = c.n, br = c.brake, code = 0;
       if (c.sim >= 0 && !main.hold[c.sim]) { const i = c.sim, a = main.a; x = main.px[i] + (main.x[i] - main.px[i]) * a + c.dx; z = main.pz[i] + (main.z[i] - main.pz[i]) * a; vx = (main.x[i] - main.px[i]) / DT; vz = (main.z[i] - main.pz[i]) / DT; const h = main.ph[i] + (main.h[i] - main.ph[i]) * a; cs = Math.cos(h); n = Math.sin(h); br = main.brk[i] > 0 ? 1 : 0; code = main.blink[i] || 1; }
       else if (vx) { x += vx * t; const W = c.wrap; x = ((x + W) % (2 * W) + 2 * W) % (2 * W) - W; }
       else if (c.path) { const dz = c.path(t); vz = (c.path(t + .01) - dz) / .01; br = vz !== 0 && Math.abs(vz) < 8.4 || t >= c.T0 ? 1 : 0; z += dz; }
-      draw(c.ty, x, z, cs, n, vx, vz, br, code, c.seed, c.col[0], c.col[1], c.col[2], c.kind, c.cab, c.parked ? 0 : 1, vx || vz || c.path || c.sim >= 0 ? 1 : 0); }
+      A[0] = x; A[2] = z; A[3] = cs; A[4] = n; A[8] = c.col[0]; A[9] = c.col[1]; A[10] = c.col[2]; A[11] = c.kind; A[12] = vx; A[13] = vz; A[14] = br + 2 * code; A[15] = c.seed; draw(c.ty, c.cab ? 1 : 0, c.parked ? 0 : 1, vx || vz || c.path || c.sim >= 0 ? 1 : 0, br); }
     for (let i = 0; i < streets.nv; i++) segCars(streets.vis[i]); };
   const run = (t) => { sim.run(t); if (main) main.run(t); };
   return { tick, run, all, sim, main, cast, fx };

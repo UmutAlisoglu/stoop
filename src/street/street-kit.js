@@ -39,14 +39,15 @@ export const eye = E;
 export function sphereIn(x, y, z, r) { for (let i = 0; i < 24; i += 4) if (P6[i] * x + P6[i + 1] * y + P6[i + 2] * z + P6[i + 3] < -r) return false; return true; }
 // axis-aligned box against the frustum, y from 0 to h
 export function boxIn(x0, z0, x1, z1, h) { for (let i = 0; i < 24; i += 4) { const a = P6[i], b = P6[i + 1], c = P6[i + 2]; if (a * (a > 0 ? x1 : x0) + (b > 0 ? b * h : 0) + c * (c > 0 ? z1 : z0) + P6[i + 3] < 0) return false; } return true; }
+const keep = () => {};
 export class Pool {
   constructor(group, geo, mat, cap, name, order = 0) { const g = new THREE.BufferGeometry(); for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]); g.setIndex(geo.index); this.cap = cap; this.n = 0;
     this.I = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); this.T = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); g.setAttribute('aI', this.I); g.setAttribute('aT', this.T);
-    const m = this.m = new THREE.InstancedMesh(g, mat, cap); this.M = m.instanceMatrix; for (const a of [this.M, this.I, this.T]) a.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.userData.dynamic = true; m.name = name; m.renderOrder = order; m.count = 0; m.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5); group.add(m); pools.push(this); }
+    const m = this.m = new THREE.InstancedMesh(g, mat, cap); this.M = m.instanceMatrix; for (const a of [this.M, this.I, this.T]) { a.setUsage(THREE.DynamicDrawUsage); a.updateRanges = [{ start: 0, count: 0 }]; a.clearUpdateRanges = keep; } m.frustumCulled = false; m.userData.dynamic = true; m.name = name; m.renderOrder = order; m.count = 0; m.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5); group.add(m); pools.push(this); }
   put(A, o, S) { const q = this.n++, M = this.M.array, c = A[o + 3], n = A[o + 4], sx = A[o + 5] * S[0], sz = A[o + 7] * S[2]; let k = q * 16; M[k] = c * sx; M[k + 1] = 0; M[k + 2] = -n * sx; M[k + 3] = 0; M[k + 4] = 0; M[k + 5] = A[o + 6] * S[1]; M[k + 6] = 0; M[k + 7] = 0; M[k + 8] = n * sz; M[k + 9] = 0; M[k + 10] = c * sz; M[k + 11] = 0; M[k + 12] = A[o]; M[k + 13] = A[o + 1]; M[k + 14] = A[o + 2]; M[k + 15] = 1;
     k = q * 4; const I = this.I.array, T = this.T.array; I[k] = A[o + 8]; I[k + 1] = A[o + 9]; I[k + 2] = A[o + 10]; I[k + 3] = A[o + 11]; T[k] = A[o + 12]; T[k + 1] = A[o + 13]; T[k + 2] = A[o + 14]; T[k + 3] = A[o + 15]; }
   end() { const n = this.n; this.m.count = n; if (!n) return; this.up(this.M, n * 16); this.up(this.I, n * 4); this.up(this.T, n * 4); }
-  up(a, c) { a.clearUpdateRanges(); a.addUpdateRange(0, c); a.needsUpdate = true; }
+  up(a, c) { const r = a.updateRanges[0]; r.start = 0; r.count = c; a.needsUpdate = true; } // one range for good: three would make a new list every frame
 }
 export class Kind {
   // levels: [{ geo, mat, to, cap } or { pool, to, scale }] nearest first, `to` = switch distance in metres at a 57 degree lens. r cull radius, h height of its centre
@@ -69,9 +70,16 @@ const tmpR = new Float32Array(REC);
 // runs before every render of the scene that contains it (three walks updateMatrixWorld first)
 export class Ticker extends THREE.Object3D {
   constructor(fn, before) { super(); this.fn = fn; this.before = before; }
-  updateMatrixWorld(f) { super.updateMatrixWorld(f); const e = U.uVP.value.elements, c = U.uCam.value, k = 1.84 / Math.max(.2, Math.hypot(e[1], e[5], e[9])); mf.setFromProjectionMatrix(U.uVP.value); for (let i = 0; i < 6; i++) { const p = mf.planes[i], o = i * 4; P6[o] = p.normal.x; P6[o + 1] = p.normal.y; P6[o + 2] = p.normal.z; P6[o + 3] = p.constant; } E.x = c.x; E.y = c.y; E.z = c.z; E.k2 = k * k; // k: how much longer than the reference lens the current one is, so detail follows magnification
-    this.before(); for (let i = 0; i < pools.length; i++) pools[i].n = 0; if (U.uShadowMap.value) this.fn(U.uTime.value, c); for (let i = 0; i < pools.length; i++) pools[i].end(); }
+  updateMatrixWorld(f) { super.updateMatrixWorld(f); const e = U.uVP.value.elements, c = U.uCam.value, k = 1.84 / Math.max(.2, Math.sqrt(e[1] * e[1] + e[5] * e[5] + e[9] * e[9])); mf.setFromProjectionMatrix(U.uVP.value); for (let i = 0; i < 6; i++) { const p = mf.planes[i], o = i * 4; P6[o] = p.normal.x; P6[o + 1] = p.normal.y; P6[o + 2] = p.normal.z; P6[o + 3] = p.constant; } E.x = c.x; E.y = c.y; E.z = c.z; E.k2 = k * k; // k: how much longer than the reference lens the current one is, so detail follows magnification
+    this.before(); reachPieces(); for (let i = 0; i < pools.length; i++) pools[i].n = 0; if (U.uShadowMap.value) this.fn(U.uTime.value, c); for (let i = 0; i < pools.length; i++) pools[i].end(); }
 }
+
+// a long static mesh in pieces along z, so that what lies behind the camera or out of reach costs nothing. Attributes stay shared
+const pieces = [];
+export function chunks(group, mesh, size, reach) { const g = mesh.geometry, ix = g.index.array, P = g.attributes.position.array, B = new Map(); for (let i = 0; i < ix.length; i += 3) { const k = Math.floor((P[ix[i] * 3 + 2] + P[ix[i + 1] * 3 + 2] + P[ix[i + 2] * 3 + 2]) / 3 / size); (B.get(k) || B.set(k, []).get(k)).push(ix[i], ix[i + 1], ix[i + 2]); }
+  for (const [k, I] of B) { const q = new THREE.BufferGeometry(); for (const n in g.attributes) q.setAttribute(n, g.attributes[n]); q.setIndex(I); let x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9; for (const i of I) { x0 = Math.min(x0, P[i * 3]); x1 = Math.max(x1, P[i * 3]); y0 = Math.min(y0, P[i * 3 + 1]); y1 = Math.max(y1, P[i * 3 + 1]); z0 = Math.min(z0, P[i * 3 + 2]); z1 = Math.max(z1, P[i * 3 + 2]); } q.boundingBox = new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1)); q.boundingSphere = q.boundingBox.getBoundingSphere(new THREE.Sphere());
+    let m; if (mesh.isInstancedMesh) { m = new THREE.InstancedMesh(q, mesh.material, 1); m.instanceMatrix = mesh.instanceMatrix; m.boundingSphere = q.boundingSphere; } else m = new THREE.Mesh(q, mesh.material); m.name = mesh.name; m.renderOrder = mesh.renderOrder; m.castShadow = mesh.castShadow; group.add(m); pieces.push({ m, x0, x1, y1, z0, z1, r2: reach * reach }); } }
+const reachPieces = () => { const sun = !U.uShadowMap.value; /* all of them throw shadows into the sun map */ for (let i = 0; i < pieces.length; i++) { const p = pieces[i], dx = Math.max(p.x0 - E.x, E.x - p.x1, 0), dy = Math.max(E.y - p.y1, 0), dz = Math.max(p.z0 - E.z, E.z - p.z1, 0); p.m.visible = sun || (dx * dx + dy * dy + dz * dz) * E.k2 < p.r2; } };
 
 // parts that carry a per-part "kind" merged into one geometry: aK = (kind, a, u, v)
 export class Parts {

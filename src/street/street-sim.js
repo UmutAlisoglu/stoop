@@ -15,6 +15,7 @@ export const walkX = (p) => (p > 11 && p < 20 ? 2 : p >= 20 && p < 30 ? 1 : 0), 
 const turnX = (p) => p < 7.5, turnZ = (p) => p > 36 && p < 43; // turning traffic goes first, people walk when it has gone
 
 export const LEN = { sedan: 4.9, csuv: 4.62, mini: 5.17, fsuv: 5.73, van: 5.95, bus: 12.2, cab: 7.5 }, TYPE = Object.keys(LEN);
+const GAP = new Float64Array(4); // what drive() works on: gap to the car ahead, closing speed, room before a stop line, wanted speed
 export const BAY = 30; const NMAX = 1700, BAYW = LANE_X[2] - LANE_X[1];
 
 export class Sim {
@@ -65,19 +66,19 @@ export class Sim {
           else if (this.st[i] === 4) { const r = mod(S[i] - this.sb[i] + 40, N) - 40; this.lat[i] = BAYW * (1 - ease(r / 15)); if (r > 15) { this.st[i] = 0; this.lat[i] = 0; this.blink[i] = 0; } }
           else if (c0 >= 0) { const r = mod(L.J[c0].c + BAY - S[i] + 200, N) - 200; if (r < 24) { this.tgt[i] = -1; if (r > 15.5 && L.bay[c0] < 0) { L.bay[c0] = i; this.st[i] = 2; this.sb[i] = mod(L.J[c0].c + BAY, N); this.blink[i] = 3; } } }
         }
-        if (this.drive(i, gap, dv, want, this.v0[i])) this.wrap(L, i); }
+        GAP[0] = gap; GAP[1] = dv; GAP[2] = want; GAP[3] = this.v0[i]; if (this.drive(i)) this.wrap(L, i); }
       // keep the ring sorted: only the order around the wrap can change
       while (L.n > 1 && S[A[L.n - 1]] < S[A[0]] && S[A[L.n - 1]] < S[A[L.n - 2]]) { const e = A[L.n - 1]; for (let p = L.n - 1; p > 0; p--) A[p] = A[p - 1]; A[0] = e; }
     }
     // turning cars belong to no lane until they have finished the curve
     for (let l = 0; l < this.torus; l++) { const T = this.lanes[l], i = T.inc; if (i < 0) continue; O1[this.cell[i]]++; let rem = mod(this.sb[i] - this.s[i] + 40, T.len) - 40, gap = 1e3, dv = 0; for (let q = 0; q < T.n; q++) { const b = T.L[q], d = mod(this.s[b] - this.sb[i] + T.len / 2, T.len) - T.len / 2; if (d < -8) continue; const g = d - this.half[b] + rem - this.half[i]; if (g < gap) { gap = g; dv = this.v[i] - this.v[b]; } }
-      const s0 = this.s[i]; this.drive(i, gap, dv, -1e9, 5.4); rem -= mod(this.s[i] - s0 + 5, T.len) - 5; if (rem <= 0) { this.st[i] = 0; this.blink[i] = 0; this.junc[i] = -1; T.inc = -1; this.insert(T, i); } }
+      const s0 = this.s[i]; GAP[0] = gap; GAP[1] = dv; GAP[2] = -1e9; GAP[3] = 5.4; this.drive(i); rem -= mod(this.s[i] - s0 + 5, T.len) - 5; if (rem <= 0) { this.st[i] = 0; this.blink[i] = 0; this.junc[i] = -1; T.inc = -1; this.insert(T, i); } }
     // those standing at the kerb look for a gap
     for (let i = 0; i < this.n; i++) if (this.st[i] === 3) { if ((this.wait[i] -= DT) > 0) { this.blink[i] = 4; this.brk[i] = 0; continue; } this.hold[i] = 0; this.blink[i] = 2; const L = this.lanes[this.lane[i]]; if (!this.gapAt(L, this.s[i], this.half[i], 13)) continue; for (let q = 0; q < L.bay.length; q++) if (L.bay[q] === i) L.bay[q] = -1; this.st[i] = 4; this.plan[i] = -1; this.insert(L, i); }
     this.pose();
   }
   // intelligent driver model. gap to the car ahead, dv closing speed, want room before a line to stop at. true when the end of the lane was passed
-  drive(i, gap, dv, want, v0) { const v = this.v[i], big = this.type[i] > 4, a0 = big ? 1.05 : 1.7, fr = 1 - (v / v0) ** 4; let r = (1.6 + Math.max(0, v * 1.15 + v * dv / (2 * Math.sqrt(a0 * 2.3)))) / Math.max(gap, .15), acc = fr - r * r; if (want > -1e8) { r = (.55 + Math.max(0, v * .8 + v * v / (2 * Math.sqrt(a0 * 2.6)))) / Math.max(want + .5, .12); acc = Math.min(acc, fr - r * r); }
+  drive(i) { const gap = GAP[0], dv = GAP[1], want = GAP[2], v0 = GAP[3], v = this.v[i], big = this.type[i] > 4, a0 = big ? 1.05 : 1.7, fr = 1 - (v / v0) ** 4; let r = (1.6 + Math.max(0, v * 1.15 + v * dv / (2 * Math.sqrt(a0 * 2.3)))) / Math.max(gap, .15), acc = fr - r * r; if (want > -1e8) { r = (.55 + Math.max(0, v * .8 + v * v / (2 * Math.sqrt(a0 * 2.6)))) / Math.max(want + .5, .12); acc = Math.min(acc, fr - r * r); }
     acc = Math.max(-6.5, a0 * Math.min(acc, 1)); let nv = Math.max(0, v + acc * DT); if (nv < .06 && acc < 0) nv = 0; this.v[i] = nv; const N = this.lanes[this.lane[i]].len; let s = this.s[i] + (v + nv) * .5 * DT; this.brk[i] = acc < -.7 || nv < .15 ? .35 : Math.max(0, this.brk[i] - DT); const w = s >= N; this.s[i] = w ? s - N : s; return w; }
   seen(J, t) { return t - phase(J.k, J.j, t) + 40; } // four seconds after the light turned green
   nextJ(L, f) { const d = L.ax === 'z' ? BLOCK : COL, st = L.J.length; let q = Math.floor(f / d); for (let e = 0; e < 3; e++) { const n = (q + e) % st; if (mod(L.J[n].stop - f + .6, L.len) < d * 1.12) return n; } return (q + 1) % st; }

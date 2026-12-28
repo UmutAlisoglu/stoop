@@ -34,3 +34,8 @@ vec3 streetGlow(vec3 p,vec3 n){ if(uGlow.x<=0.||p.y>11.)return vec3(0); gridAt(p
   return c; }
 `;
 export const uGlow = { value: { x: 2.6, y: 2.2, isVector2: true } }; // strength of lamps and shop windows; the engine can turn it down once its own bounce light carries them
+// the same shop windows for the CPU: adds the light of window (u, v) to c. Keep in step with shopCol
+const fr = (x) => x - Math.floor(x), TONE = [[1, .78, .50], [1, .60, .32], [.92, .96, 1], [1, .40, .24]];
+export function shopLight(u, v, c) { const X = u * 1.37 + 11, Y = v * 1.37 + 11; let a = fr(X * .1031), b = fr(Y * .1030), d = fr(X * .0973); const q = a * (b + 33.33) + b * (a + 33.33) + d * (d + 33.33); a += q; b += q; d += q; const x = fr((a + b) * d), y = fr((a + d) * b), z = fr((b + d) * a); if (x > .72) return; const t = TONE[z < .55 ? 0 : z < .72 ? 1 : z < .90 ? 2 : 3], k = .45 + .75 * y; c[0] += t[0] * k; c[1] += t[1] * k; c[2] += t[2] * k; }
+// where steam comes out of the ground on a street, or null: gratings in the pavement (road false) and leaking covers in the road
+export function ventAt(s) { const lng = s.ax === 'z', h = hash(s.k, s.j, lng ? 61 : 62); if (lng ? s.k === 0 : (s.k === 0 || s.k === -1) && s.j >= -9 && s.j <= 14) return null; if (h > .34) return null; const road = h > .16, len = lng ? BLOCK : COL, a = 20 + hash(s.k, s.j, 63) * (len - 40), e = hash(s.k, s.j, 64) < .5 ? -1 : 1, v = e * (road ? (lng ? .1 : 3.35) : walkOf(lng ? s.k : 0) + 1.3); return { road, a, e, y: road ? .02 : .2, x: lng ? s.k * COL + v : s.k * COL + a, z: lng ? -s.j * BLOCK - a : -s.j * BLOCK + v }; }

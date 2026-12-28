@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mat } from '../engine/core.js';
 import { SURF } from '../city/textures.js';
 import { SHADE } from '../city/materials.js';
-import { canvasTex, SUNSOFT } from './street-kit.js';
+import { canvasTex, SUNSOFT, chunks } from './street-kit.js';
 import { HALF, WALK, BLOCK, COL, SIDE_WALK, EXTENT, GRID, GLOW, uGlow } from './street-grid.js';
 
 // ------------------------------------------------------------------ rain water, shared by the road and by every lamp that lands on it
@@ -100,7 +100,7 @@ export function buildGround(group) {
   const def = { TRACE: 1, HALFW: HALF.toFixed(2), WALKW: WALK.toFixed(2) }, un = { uLeg: { value: legends() }, uGlow }; const R = new Flat(), W = new Flat(), up = [0, 1, 0]; const ext = [[-4200, -14], [-14, 14], [14, 4200]], zs = []; for (let z = 1400; z > -5200; z -= 660) zs.push(z);
   for (const [a, b] of ext) for (const z of zs) R.quad([a, 0, z], [b, 0, z], [b, 0, z - 660], [a, 0, z - 660], up, 0);
   for (let j = EXTENT.j0; j < EXTENT.j1; j++) { const z0 = -j * BLOCK - (BLOCK - WALK), z1 = -j * BLOCK - WALK, n = j > -3 && j < 8 ? 30 : 6; for (const s of [-1, 1]) { edge(W, (v) => s * v, s, WALK, 3.4, COL / 2, z0, z1, n); edge(W, (v) => s * (COL - v), -s, SIDE_WALK, 2.6, COL / 2, z0, z1, n >> 1); } }
-  const wm = mat(ROAD_VS, WALK_FS, { name: 'walk', defines: def, uniforms: un }), road = R.mesh(mat(ROAD_VS, ROAD_FS, { name: 'road', defines: def, uniforms: un }), 'road'), walk = W.mesh(wm, 'walk'); group.add(road, walk);
+  const wm = mat(ROAD_VS, WALK_FS, { name: 'walk', defines: def, uniforms: un }), road = R.mesh(mat(ROAD_VS, ROAD_FS, { name: 'road', defines: def, uniforms: un }), 'road'), walk = W.mesh(wm, 'walk'); group.add(road); chunks(group, walk, 480, 2400);
   return { road, walk, blocks: [blockGeo(16), blockGeo(4)], mat: wm };
 }
 

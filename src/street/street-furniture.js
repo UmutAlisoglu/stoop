@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GB } from '../city/geo.js';
 import { L } from '../city/textures.js';
 import { Kind, rbox, REC, record, eye } from './street-kit.js';
-import { BLOCK, COL, HALF, WALK, SIDE_HALF, SIDE_WALK, LAMP_Z, LAMP_X, LAMP_H, LAMP_ARM, LAMP_COL, EXTENT, dirOf, halfOf, walkOf, hash } from './street-grid.js';
+import { BLOCK, COL, HALF, WALK, SIDE_HALF, SIDE_WALK, LAMP_Z, LAMP_X, LAMP_H, LAMP_ARM, LAMP_COL, EXTENT, dirOf, halfOf, walkOf, hash, ventAt, shopLight } from './street-grid.js';
 import { RECT, COUNT, BLADE_COL, LETTERS } from './street-signs.js';
 import { phase, lightX, lightZ, walkX, walkZ, BAY } from './street-sim.js';
 
@@ -32,6 +32,7 @@ export function furnish(streets, K, sign, group, city) {
     // bus stops stay open, corners belong to the signals and to people
     if (!lng) for (const e of [-1, 1]) { const k0 = e > 0 ? s.k : s.k + 1; if (((k0 % 2) + 2) % 2 === 1) { const a = e > 0 ? BAY : COL - BAY; claim(e, a, 7); } }
     const deep = H - W > 4; // room for a second row
+    { const v = ventAt(s); if (v && !v.road) { add(K.vent, v.e, v.a, W + 1.3); claim(v.e, v.a, 1.9); } }
     // a sidewalk shed in front of one building in five
     for (const e of [-1, 1]) if (R() < .19) { const n = 6 + Math.floor(R() * 6), a0 = c0 + 4 + R() * (c1 - c0 - n * 2.45 - 8), D = H - W - 1.1, b = a0 + n * 2.45 / 2; if (free(e, b, 1)) { for (let i = 0; i < n; i++) { const a = a0 + (i + .5) * 2.45; slot.add(K.shed, px(e, a, W + .65), 0, pz(e, a, W + .65), B(e) + Math.PI, Z4, WHITE, D, 1, 1); disc(e, a, W + .65 + D / 2, 2.88, null, .085, .085, [1, .80, .55], 15, 2); if (R() < .45) face(e, a + (R() - .5), W + .65 - .13 * D, 3.58, .68, 1.0, RECT.post(Math.floor(R() * 3)), 4, .05); } busy[e > 0 ? 1 : 0].push(a0 - .6, a0 + n * 2.45 + .6); s['shed' + e] = [a0, a0 + n * 2.45]; } } else s['shed' + e] = null;
     for (const e of [-1, 1]) { const shed = s['shed' + e], under = (a) => shed && a > shed[0] - .5 && a < shed[1] + .5;
@@ -69,9 +70,13 @@ export function furnish(streets, K, sign, group, city) {
       if (s.k === 0) { if (!game && s.j >= -2 && s.j <= 9) continue; for (const d of [1, -1]) { mast(d, zc, lz, wx, wz, t); post(d * 9.9, zc + d * 15.1, 0, lx, wz, t); } continue; }
       const d = dirOf(s.k); for (const e of [-1, 1]) { post(X + e * 6.15, zc + d * 10.1, Math.PI / 2, lz, wx, t); post(X + e * 8.6, zc + e * 9.95, 0, lx, wz, t); } } };
 
+  // ---- steam: gratings in the pavement and leaking covers in the road, for the streets around the shot
+  const steam = []; for (const s of streets.list) if (Math.abs(s.k) <= 5 && s.j >= -8 && s.j <= 16) { const v = ventAt(s); if (v) steam.push({ p: [v.x, v.y, v.z], size: 1.7 + hash(s.k, s.j, 77) * .9, rate: 1.2, kind: 0 }); }
   // ---- light of the whole grid for the engine: street lamps and lit shop fronts, by street
-  const emit = []; for (const s of streets.list) { if (s.k === 0 && s.ax === 'z') continue; const lng = s.ax === 'z', lp = lng ? LAMP_Z : LAMP_X, v = (lng ? SIDE_WALK : WALK) + .55 - LAMP_ARM; for (let i = 0; i < lp.n; i++) { const e = i % 2 ? -1 : 1, a = lp.a + i * lp.d; emit.push({ p: lng ? [s.k * COL + e * v, 8.8, -s.j * BLOCK - a] : [s.k * COL + a, 8.8, -s.j * BLOCK + e * v], r: 1.25, c: [6, 4.2, 2.3] }); } }
-  return { signals, emit };
+  const emit = []; for (const s of streets.list) { if (s.k === 0 && s.ax === 'z') continue; const lng = s.ax === 'z', lp = lng ? LAMP_Z : LAMP_X, v = (lng ? SIDE_WALK : WALK) + .55 - LAMP_ARM; for (let i = 0; i < lp.n; i++) { const e = i % 2 ? -1 : 1, a = lp.a + i * lp.d; emit.push({ p: lng ? [s.k * COL + e * v, 8.8, -s.j * BLOCK - a] : [s.k * COL + a, 8.8, -s.j * BLOCK + e * v], r: 1.25, c: [6, 4.2, 2.3] }); }
+    // what the shop windows of a quarter of the front throw out together, the same windows that shine in streetGlow
+    const H = lng ? halfOf(s.k) : HALF, len = lng ? BLOCK : COL, c0 = lng ? 14 : halfOf(s.k), c1 = len - (lng ? 14 : halfOf(s.k + 1)), m = 3, w = (c1 - c0) / m; for (const e of [-1, 1]) for (let i = 0; i < m; i++) { const a = c0 + (i + .5) * w, x = lng ? s.k * COL + e * (H - 1.4) : s.k * COL + a, z = lng ? -s.j * BLOCK - a : -s.j * BLOCK + e * (H - 1.4), c = [0, 0, 0]; const u0 = Math.floor(((lng ? z : x) - w / 2) / 6.4), n = Math.max(1, Math.round(w / 6.4)); for (let q = 0; q < n; q++) shopLight(u0 + q, lng ? s.k * 2 + e : s.j * -2 + e + 301, c); emit.push({ p: [x, 2.3, z], r: 2.4, c: c.map((v) => +(v / n * 1.5).toFixed(3)) }); } }
+  return { signals, emit, steam };
 }
 
 // unit awning: x 0 at the wall to 1.35 over the pavement, z -.5 to .5 (scaled to the shop), y 0 at the top edge
