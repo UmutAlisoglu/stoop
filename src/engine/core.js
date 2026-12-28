@@ -3,6 +3,7 @@ import { G, GRID, buildGrid } from './grid.js';
 import { SH, SHADOW } from './shadow.js';
 import { VOL, VOLUME } from './volume.js';
 import { occluders } from './cull.js';
+import { quality } from './quality.js';
 
 // ---------------------------------------------------------------- shared uniforms
 export const MAX_BOX = 96; // how many buildings city.boxes lists; the shaders see all of them (grid.js)
@@ -17,6 +18,8 @@ export const U = {
   uBoxN: { value: 0 }, ...G,
   uTexA: { value: null }, uTexB: { value: null },
   uRes: { value: new THREE.Vector2(1, 1) },
+  uMip: { value: 0 }, uDer: { value: 1 }, // the picture is rendered smaller than it is shown: textures and pattern filters stay as sharp as at full size
+  uBounces: { value: 2 },
   uFalcon: { value: new THREE.Vector3() },
 };
 
@@ -77,13 +80,18 @@ float hgS(float mu){const float g=.80;return (1.-g*g)/(4.*PI*pow(1.+g*g-2.*g*mu,
 vec3 rayHaze(vec3 p,vec3 rd,float t){float L=min(t,420.); return uSunCol*vec3(1.,.80,.58)*hgS(dot(rd,uSunDir))*(1.-exp(-L*.0011))*(.5*sunVis1(p+rd*L*.35)+.5*sunVis1(p+rd*L*.8));}
 vec3 groundRefl(vec3 p,vec3 irr,float sv){return vec3(.05)*(irr+uSunCol*uSunDir.y*sv)/PI*1.6+vec3(.05,.022,.008)*roadGlow(p.xz);}
 /* The compiler copies every function call into the shader, so walls and ground share one call of each expensive function per bounce. */
+uniform int uBounces;
+#ifdef NOTRACE
+/* no rays (lowest quality): a street wall as bright as the light around it below the skyline, the sky above */
+vec3 traceRefl(vec3 p,vec3 n,vec3 rd,float rough,float px,out float hitT){ hitT=60.; vec3 h=p+rd*28.; float up=smoothstep(.0,.55,rd.y+(p.y-60.)*.0022); vec3 w=vec3(.13,.115,.10)*volIrr1(max(h,vec3(-1e5,2.,-1e5)),-rd)/PI+vec3(1.,.62,.32)*.05*smoothstep(-.35,.05,rd.y); return mix(w,sky(normalize(vec3(rd.x,max(rd.y,.02),rd.z)),max(rough*8.,1.)),up)+uSunCol*vec3(1.,.80,.58)*hgS(dot(rd,uSunDir))*.12*sunVis1(h); }
+#else
 vec3 traceRefl(vec3 p,vec3 n,vec3 rd,float rough,float px,out float hitT){
   float t=1e5; int id=traceBoxes(p+n*.05,rd,t); hitT=t;
   float tg=rd.y<-1e-4?-p.y/rd.y:1e6; bool wall=id>=0&&t<tg; if(!wall){ t=tg; if(tg<1e5)hitT=tg; else return sky(rd,max(rough*8.,0.)); }
   vec3 hp=p+rd*t,hn=wall?boxNormal(hp,id):vec3(0,1,0),irr=ambient1(hp,hn),c; float sv=sunVis1(hp+hn*.6);
   if(!wall)c=groundRefl(hp,irr,sv);
   else{ float st=BOXA(id).w; vec3 rr=reflect(rd,hn),sec;
-    if(st<.5){ vec2 q=(abs(hn.x)>.5?hp.zy:hp.xy)/vec2(1.5,3.9); vec2 w=h22(floor(q)+BOXB(id).w*31.)-.5+(fract(q)-.5)*1.2; rr=normalize(rr+(abs(hn.x)>.5?vec3(0,w.y,w.x):vec3(w.x,w.y,0))*.018);
+    if(st<.5&&uBounces>1){ vec2 q=(abs(hn.x)>.5?hp.zy:hp.xy)/vec2(1.5,3.9); vec2 w=h22(floor(q)+BOXB(id).w*31.)-.5+(fract(q)-.5)*1.2; rr=normalize(rr+(abs(hn.x)>.5?vec3(0,w.y,w.x):vec3(w.x,w.y,0))*.018);
       float t2=1e5; int i2=traceBoxes(hp+hn*.08,rr,t2); float g2=rr.y<-1e-4?-hp.y/rr.y:1e6; bool w2=i2>=0&&t2<g2; t2=min(t2,g2);
       if(t2<1e5){ vec3 h2=hp+rr*t2,n2=w2?boxNormal(h2,i2):vec3(0,1,0),ir2=ambient1(h2,n2);
         if(w2){ bool gl=BOXA(i2).w<.5; sec=(gl?vec3(.10,.115,.13):vec3(.36,.31,.25))*ir2/PI+vec3(1.,.62,.32)*.035; if(gl)sec+=(.16+.62*smoothstep(-.1,.9,-rr.z))*sky(normalize(vec3(-rr.x*.3,abs(rr.y)*.35+.05,rr.z)),4.)*smoothstep(-10.,190.,h2.y); }
@@ -93,6 +101,7 @@ vec3 traceRefl(vec3 p,vec3 n,vec3 rd,float rough,float px,out float hitT){
     c=proxyShade(hp,hn,rd,st,BOXB(id).w,max(t*(px+rough*rough*1.5),.02),irr,sv,sec);
     c=mix(c,sky(normalize(vec3(rd.x,.04,rd.z)),5.),1.-exp(-t*.00045)); }
   return c+rayHaze(p,rd,t);}
+#endif
 float D_GGX(float nh,float a){float a2=a*a,d=nh*nh*(a2-1.)+1.;return a2/(PI*d*d+1e-9);}
 float V_SG(float nl,float nv,float a){float a2=a*a;return .5/(nl*sqrt(nv*nv*(1.-a2)+a2)+nv*sqrt(nl*nl*(1.-a2)+a2)+1e-5);}
 vec3 F_S(vec3 f0,float u){return f0+(1.-f0)*pow(1.-u,5.);}
@@ -127,11 +136,19 @@ uniform mat4 uVP,uPrevVP,uPV; uniform float uTime,uPrevTime; uniform vec3 uCam;
 out vec4 vCur; out vec4 vPrv;
 `; // uPV = jittered projection*view
 
+const head = () => (quality.bounces ? '' : '#define NOTRACE\n');
+// mat() swaps texture, dFdx, dFdy and fwidth in fragment shaders for these, so nobody has to think about the render size
+const DETAIL = /* glsl */`
+uniform float uMip,uDer;
+vec4 q_texture(sampler2D s,vec2 u){return texture(s,u,uMip);} vec4 q_texture(sampler2D s,vec2 u,float b){return texture(s,u,b+uMip);}
+vec4 q_texture(sampler2DArray s,vec3 u){return texture(s,u,uMip);} vec4 q_texture(sampler2DArray s,vec3 u,float b){return texture(s,u,b+uMip);} vec4 q_texture(sampler3D s,vec3 u){return texture(s,u);}
+${['dFdx', 'dFdy', 'fwidth'].map((f) => ['float', 'vec2', 'vec3', 'vec4'].map((t) => `${t} q_${f}(${t} v){return ${f}(v)*uDer;}`).join(' ')).join('\n')}
+`, detail = (s) => s.replace(/\b(texture|dFdx|dFdy|fwidth)\(/g, 'q_$1(');
 export function mat(vs, fs, opts = {}) {
   const m = new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3,
-    vertexShader: COMMON + VCOMMON + (opts.light ? '' : '') + vs,
-    fragmentShader: COMMON + (opts.nolight ? '' : LIGHT) + (opts.noouts ? '' : OUTS) + fs,
+    vertexShader: head() + COMMON + VCOMMON + vs,
+    fragmentShader: head() + COMMON + DETAIL + (opts.nolight ? '' : LIGHT) + (opts.noouts ? '' : OUTS) + detail(fs),
     side: opts.side ?? THREE.FrontSide, defines: opts.defines || {},
     transparent: !!opts.transparent, depthWrite: opts.depthWrite ?? true, depthTest: opts.depthTest ?? true,
     blending: opts.blending ?? THREE.NoBlending,
@@ -150,7 +167,7 @@ export function pass(fs, uniforms = {}, opts = {}) {
   const m = new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, blending: opts.blending ?? THREE.NoBlending,
     vertexShader: `out vec2 vUv; void main(){vUv=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}`,
-    fragmentShader: COMMON + (opts.light ? LIGHT : '') + `in vec2 vUv;\n` + fs, defines: opts.defines || {},
+    fragmentShader: head() + COMMON + (opts.light ? LIGHT : '') + `in vec2 vUv;\n` + fs, defines: opts.defines || {},
   });
   m.uniforms = opts.light ? Object.assign({}, U, uniforms) : uniforms;
   if (opts.name) m.name = opts.name;

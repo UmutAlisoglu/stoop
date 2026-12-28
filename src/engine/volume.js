@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { quality } from './quality.js';
 import { COL, BLOCK, HALF, SIDE_HALF } from '../city/layout.js';
 
 // ------------------------------------------------ bounce light that follows the player
@@ -107,7 +108,7 @@ export class Volume {
       if (cut) { this.fill(L, now && !quick ? 3 : 1); this.job = null; continue; }
       // planes that the visible edge has passed are given up, so that their place can be reused
       for (let a = 0; a < 3; a++) { const e = L.p[a], lo = now ? L.d[a] : Math.min(L.d[a], Math.floor((L.e0[a] - O[a]) / e + .01)), hi = L.d[a] + N[a], h = now ? hi : Math.max(hi, Math.ceil((L.e1[a] - O[a]) / e - .01)); if (L.lo[a] < lo) L.lo[a] = lo; if (L.hi[a] > h) L.hi[a] = h; } }
-    let rows = now ? 1e9 : 32; if (now) this.job = null;
+    let rows = now ? 1e9 : quality.rows; if (now) this.job = null;
     while (rows > 0) { const j = this.job || (this.job = this.next()); if (!j) break; if (j.r === undefined) { j.r = 0; j.n = j.a === 1 ? NZ : NY; } const q = Math.min(rows, j.n - j.r); this.trace(j, j.r, j.r + q); j.r += q; rows -= q; if (j.r >= j.n) { this.store(j); this.commit(j); this.job = null; if (!now) break; } }
     for (const L of this.L) this.ease(L, now);
   }
