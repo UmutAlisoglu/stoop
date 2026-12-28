@@ -33,7 +33,7 @@ vec3 streetGlow(vec3 p,vec3 n){ if(uGlow.x<=0.||p.y>11.)return vec3(0); gridAt(p
     float u=p.x/6.4,w=${f(HALF)}-ac; if(as>gH+1.&&w<6.5){ vec2 fr=vec2(floor(u),fract(u)); float e=min(1.,w*.35),k=smoothstep(0.,.05+.2*e,fr.y)*smoothstep(1.,.95-.2*e,fr.y); float fc=.30+max(n.z*sd,0.)*.9+.35*max(n.y,0.); c+=shopCol(vec2(fr.x,gZ*2.+sd+301.))*k*fc*uGlow.y*(.6+w)/(1.1+w*w*.9)*smoothstep(4.6,2.2,p.y)*smoothstep(6.5,3.5,w); } }
   return c; }
 `;
-export const uGlow = { value: { x: 2.6, y: 2.2, isVector2: true } }; // strength of lamps and shop windows; the engine can turn it down once its own bounce light carries them
+export const uGlow = { value: { x: 3.9, y: 2.7, isVector2: true } }; // strength of lamps and shop windows; the engine can turn it down once its own bounce light carries them
 // the same shop windows for the CPU: adds the light of window (u, v) to c. Keep in step with shopCol
 const fr = (x) => x - Math.floor(x), TONE = [[1, .78, .50], [1, .60, .32], [.92, .96, 1], [1, .40, .24]];
 export function shopLight(u, v, c) { const X = u * 1.37 + 11, Y = v * 1.37 + 11; let a = fr(X * .1031), b = fr(Y * .1030), d = fr(X * .0973); const q = a * (b + 33.33) + b * (a + 33.33) + d * (d + 33.33); a += q; b += q; d += q; const x = fr((a + b) * d), y = fr((a + d) * b), z = fr((b + d) * a); if (x > .72) return; const t = TONE[z < .55 ? 0 : z < .72 ? 1 : z < .90 ? 2 : 3], k = .45 + .75 * y; c[0] += t[0] * k; c[1] += t[1] * k; c[2] += t[2] * k; }

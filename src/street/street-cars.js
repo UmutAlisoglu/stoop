@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mat, rng } from '../engine/core.js';
 import { SHADE } from '../city/materials.js';
-import { curve, rbox, Parts, canvasTex, clamp, SUNSOFT } from './street-kit.js';
+import { curve, rbox, Parts, canvasTex, clamp, SUNSOFT, noisy, low, uNz } from './street-kit.js';
 
 // ================================================================== body design
 // Every shell is an implicit solid (side profile ∩ plan ∩ front view, filleted) sampled by casting rays from a spine,
@@ -213,7 +213,7 @@ vec3 reflLite(vec3 p,vec3 n,vec3 rd,float lod){
   float L=min(te,420.); return c+uSunCol*vec3(1.,.80,.58)*hgS(dot(rd,uSunDir))*(1.-exp(-L*.0011))*sunVis1(p+rd*L*.5); }
 `;
 
-const CAR_FS = SHADE + SUNSOFT + REFL_LITE + /* glsl */`
+const CAR_FS = 'float sv0;' + low(SHADE).replace('sunVis(p,ng,rnd)', 'sv0') + SUNSOFT + /* glsl */`
 in vec3 vP,vLN,vL; in vec3 vG; flat in float vk; flat in vec4 vI,vT; flat in vec3 vCL,vFw;
 uniform vec4 uP[17]; uniform vec4 uSd[20],uTp[10],uRe[8]; uniform vec3 uNs; uniform sampler2D uDec;
 float seg(vec2 p,vec4 s){vec2 q=p-s.xy,e=s.zw-s.xy;return length(q-e*sat(dot(q,e)/max(dot(e,e),1e-6)));}
@@ -225,6 +225,7 @@ vec3 drops(vec2 p){vec2 g=p/.019,id=floor(g);vec3 k=h32(id);vec2 q=fract(g)-.5-(
 // lamp cluster space: s runs along the body from the centre line around the corner, v bottom to top
 float lamp(vec4 a,vec4 b,float s,float y,out vec2 uv){float t=(s-a.x)/max(a.y-a.x,.01);float tt=sat(t);float lo=mix(a.z,a.w,tt),up=mix(b.x,b.y,tt*tt*.4+tt*.6);uv=vec2(t,(y-lo)/max(up-lo,.01));return max(max(lo-y,y-up),max(a.x+(b.z>0.?(up-y):(y-lo))*abs(b.z)-s,s-a.y));}
 // what the camera sees through the glass: dash, wheel, seats, people, and daylight through the far windows
+vec3 gO,gT; /* daylight seen through the car: where that ray starts and how much of it arrives */
 vec3 cabin(vec3 o,vec3 d,vec3 wd,float seed,float tint,vec3 irr){
   vec4 R=uP[10],D=uP[11],X=uP[12]; vec3 inv=1./(d+vec3(equal(d,vec3(0)))*1e-5); float zF=D.x+.62,zB=uP[7].w+X.w*.6+.1; float tx=((d.x>0.?X.x:-X.x)-o.x)*inv.x,ty=((d.y>0.?D.w:D.z)-o.y)*inv.y,tz=((d.z>0.?zF:zB)-o.z)*inv.z; tx=max(tx,.02);ty=max(ty,.02);tz=max(tz,.02); float te=min(tx,min(ty,tz)); vec3 q=o+d*te;
   float lit=1.; vec3 c=vec3(.03)*(ty<=te?(d.y>0.?1.4:.35):.8); bool open=ty>te&&q.y>X.y+.05&&q.y<X.z-.02;
@@ -235,7 +236,7 @@ vec3 cabin(vec3 o,vec3 d,vec3 wd,float seed,float tint,vec3 irr){
     float occ=1e3; bool drv=i==0&&sx>0.; float who=h11(seed*91.7+float(i)*3.1+sx*1.7); if(drv||who>(i==0?.62:.70)){ vec2 h=vec2(cx+.03*(who-.5),p.y-(top+.075+.05*who)); occ=min(length(h*vec2(1.12,.92))-.098,bx(h+vec2(0.,.33),vec2(.13,.13))-.09); }
     if(min(s,occ)<0.){ tb=t; vec3 cloth=h31(who*77.+float(i))*vec3(.10,.09,.10)+.012; c=occ<s?(p.y>top-.02?mix(vec3(.17,.09,.06),vec3(.04,.025,.02),step(.5,fract(who*7.))):cloth):mix(vec3(.022),vec3(.10,.075,.05),step(.86,fract(seed*5.3))); c*=.55+.45*sat((p.y-.4)*1.2); } }
   { float zz=D.x-.10,t=(zz-o.z)*inv.z; if(t>0.&&t<tb){ vec3 p=o+d*t; float r=length(p.xy-vec2(.37,D.y-.035)); if(abs(r-.175)<.014||(r<.165&&abs(p.y-D.y+.045)<.022)){tb=t;c=vec3(.014);} } }
-  if(c.x<0.)return reflLite(vP+wd*(te+.3),-wd,wd,.4)*tint*.62;
+  if(c.x<0.){ gO=vP+wd*(te+.3); gT=vec3(tint*.62); return vec3(0); }
   return c*irr*tint*.75; }
 void main(){
   vec3 ln=normalize(vLN),n=ln,rd=normalize(vP-uCam),lv=normalize(vCL-vL); vec3 dx=dFdx(vL),dy=dFdy(vL); float d=distance(vP,uCam),px=max(.0012,.62*max(length(dx),length(dy))); float ty=uP[0].w,bc=floor(vT.z*.5+.01),brake=vT.z-2.*bc,seed=vT.w,ax=abs(vL.x); float zf=uP[7].z,zr=uP[7].w; vec3 em=vec3(0); float cosF=dot(lv,vec3(0,0,1.)); float blink=(bc<.5?step(.90,fract(seed*7.77)):step(1.5,bc))*step(.5,fract(uTime*1.45+seed*3.)); float bside=bc>3.5?sign(vL.x):bc>.5?(bc>2.5?-1.:1.):fract(seed*3.31)>.5?1.:-1.; /* bc 0: by chance, 1 none, 2 left, 3 right, 4 both */
@@ -310,6 +311,7 @@ void main(){
   else {alb=vec3(.58,.58,.57);rough=.5;coat=.4; float dst=vn2(vL.xz*2.1+seed*9.)*.5+vn2(vL.xz*9.)*.3; alb*=1.-.55*dst*step(.3,ln.y); alb*=mix(.7,1.,smoothstep(3.0,3.2,vL.y)); }
   vec3 wn=toW(n),wg=toW(ln); float rnd=ign(gl_FragCoord.xy+5.588*uFrame);
   // the branches below only describe the mirror-like layer (tn, tr, tF); it is traced once at the end
+  sv0=dot(wg,uSunDir)>-.35?sunSoft(vP+wg*.2):0.; gO=vP; gT=vec3(0);
   vec3 c,fb=vec3(0),tn=wn; float F=0.,tr=.05,tF=0.,tA=1.,gr_=rough; vec3 tM=vec3(1);
   if(glass){
     float nv0=0.; vec3 gd=vec3(0); float dv=smoothstep(17.,7.,d);
@@ -319,8 +321,8 @@ void main(){
     if(ty>4.5&&ty<5.5){ // lit bus saloon
       vec3 dd=-lv; float pz=fract(vL.z/1.55); float pil=side?max(step(abs(pz-.5),.035),0.):0.; vec3 inv=1./(dd+1e-5); float t=side?(1.15/max(abs(dd.x),.05)):2.2; vec3 q=vL+dd*t; vec3 wc=vec3(1.,.90,.74); float lamp_=smoothstep(.12,.05,abs(abs(q.x)-.55))*step(2.2,q.y); ins=wc*(.10+.25*smoothstep(1.,2.4,q.y)); if(q.y>2.45)ins=wc*(.35+3.*smoothstep(.2,.05,abs(abs(q.x)-.6))); for(int i=0;i<2;i++){ float tt=side?(i==0?.35:.95)/max(abs(dd.x),.08):float(i)+.6; vec3 p=vL+dd*tt; float c=side?p.z:p.x*1.3+float(i)*3.; float id=floor(c/.62); vec3 k=h31(id+seed*50.+float(i)*17.); float fx=(fract(c/.62)-.5)*.62-(k.x-.5)*.12; float hy=(k.y>.55?1.98:1.62)+k.z*.10; float sy=p.y-hy; float bd=min(length(vec2(fx,sy*.80))-.088,length(vec2(fx*(.72+.25*smoothstep(-.2,-.5,sy)),max(abs(sy+.52)-.27,0.)))-.135); bd=min(bd,bx(vec2(fx,sy+.12),vec2(.042,.08))); float on=step(.36,k.x); if(on>.5&&bd<.012){ vec3 q3=h31(k.z*91.); vec3 cl=mix(vec3(lum(q3)),q3,.22)*.055; float hd=step(-.13,sy); cl=mix(cl,sy>.0?vec3(.012,.009,.008):vec3(.10,.062,.044),hd); ins=mix(ins,cl*(.5+.7*smoothstep(-.8,.1,sy)),smoothstep(.012,-.004,bd)); } float seat=bx(vec2(fx-.05,p.y-1.18),vec2(.20,.26))-.04; if(seat<0.&&p.y<1.46)ins=mix(vec3(.014,.022,.045),vec3(.03),.4); } ins=mix(ins,vec3(.008),pil); ins*=side?.75:1.; if(!side)ins*=.6; float bar=side?aa(abs(vL.y-2.02)-.012,px):aa(abs(vL.x)-.012,px); ins=mix(ins,vec3(.01),bar); }
     else { tint=side&&vL.z<uP[10].x-.25&&(ty>.5)?(ty>2.5?.16:.30):back_(vL.z)?.30:.74; if(ty>2.5&&ty<3.5&&side&&vL.z>uP[10].x-.25)tint=.45; if(side){ float pil=9.; for(int i=0;i<3;i++){ float z=i==0?uP[10].x-.22:i==1?uP[10].y-.27:uP[10].z-.55; pil=min(pil,abs(vL.z-z+.05*(vL.y-uP[12].y))-(i==0?.055:.045)); } frit=max(frit,aa(pil,px)); }
-      ins=cabin(vL,-lv,rd,seed,tint,irr*(1.+.0*nv)); if(side)ins*=.9; if(!side&&vL.z<0.){ float hl=smoothstep(.0045,.002,abs(fract(vL.y/.032)-.5)*.032)*min(1.,.004/px); ins*=1.-.6*hl; } }
-    ins=mix(ins,vec3(.004),frit); c=ins*(1.-Fr); float nl=dot(wn,uSunDir); float sv=nl>0.?sunSoft(vP+wg*.2):0.; c+=sunSpec(wn,-rd,vec3(.045),.045,nl)*sv; float film=.05+.10*vn2(vL.zy*vec2(3.,9.)+seed*5.); c+=film*vec3(.10,.095,.085)*(irr*PI+uSunCol*max(nl,0.)*sv)/PI*.5; { float ch=aa(bx(vec2(ax,vL.y-uP[13].x),vec2(uP[13].y*.7,.008)),px)*step(ln.z,-.05)*step(vL.z,0.); c+=vec3(1.,.016,.007)*ch*brake*3.2*(.15+.85*pow(sat(-lv.z),2.)); }
+      ins=cabin(vL,-lv,rd,seed,tint,irr*(1.+.0*nv)); if(side){ins*=.9;gT*=.9;} if(!side&&vL.z<0.){ float hl=smoothstep(.0045,.002,abs(fract(vL.y/.032)-.5)*.032)*min(1.,.004/px); ins*=1.-.6*hl; gT*=1.-.6*hl; } }
+    ins=mix(ins,vec3(.004),frit); gT*=(1.-frit)*(1.-Fr); c=ins*(1.-Fr); float nl=dot(wn,uSunDir); float sv=nl>0.?sv0:0.; c+=sunSpec(wn,-rd,vec3(.045),.045,nl)*sv; float film=.05+.10*vn2(vL.zy*vec2(3.,9.)+seed*5.); c+=film*vec3(.10,.095,.085)*(irr*PI+uSunCol*max(nl,0.)*sv)/PI*.5; { float ch=aa(bx(vec2(ax,vL.y-uP[13].x),vec2(uP[13].y*.7,.008)),px)*step(ln.z,-.05)*step(vL.z,0.); c+=vec3(1.,.016,.007)*ch*brake*3.2*(.15+.85*pow(sat(-lv.z),2.)); }
     tF=Fr; F=Fr; gr_=.035; em=vec3(0); }
   else {
   vec3 dn=vec3(0); float beads=0.;
@@ -328,8 +330,9 @@ void main(){
   if(metal>.5)rough=max(rough,mix(.24,.60,smoothstep(8.,45.,d))); float mr=max(rough,.43); c=shadeSolid(vP,wg,wn,alb,metal>.5?max(rough,.12):mr,metal,ao,rnd,fb,F); gr_=rough;
   if(metal>.5&&rough<.42){ tr=rough; tn=wn; vec3 v=-rd; tM=envBRDF(alb,rough,max(dot(wn,v),.03)); tF=1.; F=lum(tM)*ao; tA=ao; c-=fb; fb=vec3(0); }
   if(coat>.02){ // clear coat over the colour layer, orange peel and a haze of fine water
-    vec2 op=vec2(vn2(vL.zy*31.+vL.x*17.),vn2(vL.xz*29.+vL.y*13.))-.5; vec3 cn=normalize(wn+toW(vec3(op.x,op.y,op.x)+1e-4)*length(op)*.012); float nv=max(dot(cn,-rd),0.); float Fr=(.045+.955*pow(1.-nv,5.))*coat*mix(1.,.8,step(.5,ln.y)); float cr=mix(.05,.16,step(.5,ln.y)*.4+.3*vn2(vL.xz*5.+seed)); tn=cn; tr=cr; tF=Fr; tA=mix(1.,ao,.6); tM=vec3(1); c*=1.-Fr; float nl=dot(cn,uSunDir); if(nl>0.)c+=sunSpec(cn,-rd,vec3(.045),cr+.05,nl)*coat*sunSoft(vP+wg*.2); F=Fr*tA; gr_=cr; } }
-  if(tF>0.){ float ht; vec3 sp=traceRefl(vP,wg,reflect(rd,tn),tr,.003,ht)*tM*tF*tA; c+=sp; fb=sp; }
+    vec2 op=vec2(vn2(vL.zy*31.+vL.x*17.),vn2(vL.xz*29.+vL.y*13.))-.5; vec3 cn=normalize(wn+toW(vec3(op.x,op.y,op.x)+1e-4)*length(op)*.012); float nv=max(dot(cn,-rd),0.); float Fr=(.045+.955*pow(1.-nv,5.))*coat*mix(1.,.8,step(.5,ln.y)); float cr=mix(.05,.16,step(.5,ln.y)*.4+.3*vn2(vL.xz*5.+seed)); tn=cn; tr=cr; tF=Fr; tA=mix(1.,ao,.6); tM=vec3(1); c*=1.-Fr; float nl=dot(cn,uSunDir); if(nl>0.)c+=sunSpec(cn,-rd,vec3(.045),cr+.05,nl)*coat*sv0; F=Fr*tA; gr_=cr; } }
+  /* one loop, one copy of the tracer: the mirror ray, then for car windows the ray that goes through */
+  tM*=tF*tA; int rays=gT.x>.002?2:tF>0.?1:0; for(int i=0;i<rays;i++){ bool m=i==0; float ht; vec3 sp=traceRefl(m?vP:gO,m?wg:-rd,m?reflect(rd,tn):rd,m?tr:.05,.003,ht)*(m?tM:gT); c+=sp; if(m)fb=sp; }
   emitG(c+em,wn,gr_,F,fb,0.); }`.replace('back_(vL.z)', '(vL.z<uP[10].x-.5)');
 
 // ------------------------------------------------------------------ far variant (beyond 130 m a pixel is about 10 cm)
@@ -395,7 +398,7 @@ void main(){
   emitG(c+em,wn,rough,coat>.02?Fr*mix(1.,ao,.6):0.,sp*Fr,0.); }`;
 
 
-export const carMat = (name, dec, low) => mat(CAR_VS, low ? CAR_FS_LOW : CAR_FS, { name: 'car-' + name + (low ? '-low' : ''), uniforms: uniforms(name, dec) });
+export const carMat = (name, dec, far) => mat(CAR_VS, noisy(far ? CAR_FS_LOW : CAR_FS), { name: 'car-' + name + (far ? '-low' : ''), uniforms: { ...uniforms(name, dec), uNz } });
 
 // ------------------------------------------------------------------ distant variant: one shape per silhouette, scaled to the size of the car
 // a few hundred of these make the lights of an avenue; paint, a band of glass, lamps with the same energy as up close

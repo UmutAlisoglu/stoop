@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mat } from '../engine/core.js';
 import { SURF } from '../city/textures.js';
 import { SHADE } from '../city/materials.js';
-import { canvasTex, SUNSOFT, chunks } from './street-kit.js';
+import { canvasTex, SUNSOFT, chunks, noisy, low, uNz } from './street-kit.js';
 import { HALF, WALK, BLOCK, COL, SIDE_WALK, EXTENT, GRID, GLOW, uGlow } from './street-grid.js';
 
 // ------------------------------------------------------------------ rain water, shared by the road and by every lamp that lands on it
@@ -23,7 +23,7 @@ const ROAD_VS = /* glsl */`in float aS; in float aE; out vec3 vP,vN; out float v
 w.xyz+=instanceMatrix[3].xyz;
 #endif
  vP=w.xyz; vN=normal; vE=aE; vS=aS; vCur=uVP*w; vPrv=uPrevVP*w; gl_Position=uPV*w; }`;
-const HEAD = SURF + SHADE + WET + GLOW + /* glsl */`
+const HEAD = SURF + low(SHADE) + WET + GLOW + /* glsl */`
 in vec3 vP,vN; in float vE; flat in float vS; uniform sampler2D uLeg;
 float bar(float x,float c,float hw,float fw){return smoothstep(hw+fw,hw-fw,abs(x-c))*min(1.,hw/fw);}
 float rectM(vec2 p,vec2 c,vec2 h,vec2 fw){vec2 e=smoothstep(h+fw,h-fw,abs(p-c));return e.x*e.y;}
@@ -97,10 +97,10 @@ export const BLOCK_X = COL / 2 - SIDE_WALK, BLOCK_Z = BLOCK / 2 - WALK; // half 
 function blockGeo(n) { const W = new Flat(); for (const s of [-1, 1]) edge(W, (v) => s * (COL / 2 - v), -s, SIDE_WALK, 2.6, COL / 2, -BLOCK_Z, BLOCK_Z, n); return W.geo(); }
 
 export function buildGround(group) {
-  const def = { TRACE: 1, HALFW: HALF.toFixed(2), WALKW: WALK.toFixed(2) }, un = { uLeg: { value: legends() }, uGlow }; const R = new Flat(), W = new Flat(), up = [0, 1, 0]; const ext = [[-4200, -14], [-14, 14], [14, 4200]], zs = []; for (let z = 1400; z > -5200; z -= 660) zs.push(z);
+  const def = { TRACE: 1, HALFW: HALF.toFixed(2), WALKW: WALK.toFixed(2) }, un = { uLeg: { value: legends() }, uGlow, uNz }; const R = new Flat(), W = new Flat(), up = [0, 1, 0]; const ext = [[-4200, -14], [-14, 14], [14, 4200]], zs = []; for (let z = 1400; z > -5200; z -= 660) zs.push(z);
   for (const [a, b] of ext) for (const z of zs) R.quad([a, 0, z], [b, 0, z], [b, 0, z - 660], [a, 0, z - 660], up, 0);
   for (let j = EXTENT.j0; j < EXTENT.j1; j++) { const z0 = -j * BLOCK - (BLOCK - WALK), z1 = -j * BLOCK - WALK, n = j > -3 && j < 8 ? 30 : 6; for (const s of [-1, 1]) { edge(W, (v) => s * v, s, WALK, 3.4, COL / 2, z0, z1, n); edge(W, (v) => s * (COL - v), -s, SIDE_WALK, 2.6, COL / 2, z0, z1, n >> 1); } }
-  const wm = mat(ROAD_VS, WALK_FS, { name: 'walk', defines: def, uniforms: un }), road = R.mesh(mat(ROAD_VS, ROAD_FS, { name: 'road', defines: def, uniforms: un }), 'road'), walk = W.mesh(wm, 'walk'); group.add(road); chunks(group, walk, 480, 2400);
+  const wm = mat(ROAD_VS, noisy(WALK_FS), { name: 'walk', defines: def, uniforms: un }), road = R.mesh(mat(ROAD_VS, noisy(ROAD_FS), { name: 'road', defines: def, uniforms: un }), 'road'), walk = Object.assign(new THREE.InstancedMesh(W.geo(), wm, 1), { frustumCulled: false, name: 'walk' }); walk.setMatrixAt(0, new THREE.Matrix4()); /* instanced like the block pavements, so both share one program */ group.add(road); chunks(group, walk, 480, 2400);
   return { road, walk, blocks: [blockGeo(16), blockGeo(4)], mat: wm };
 }
 

@@ -6,6 +6,19 @@ import { GB } from '../city/geo.js';
 export const SUNSOFT = /* glsl */`
 float sunSoft(vec3 p){ vec3 s=(uShadowMat*vec4(p,1.)).xyz; if(any(lessThan(s,vec3(.002)))||any(greaterThan(s,vec3(.998))))return 1.; vec2 q=s.xy*vec2(textureSize(uShadowMap,0))-.5,f=fract(q); ivec2 b=ivec2(floor(q)); float z=s.z-uShadowInfo.z,v=0.; for(int y=-1;y<3;y++)for(int x=-1;x<3;x++){ float w=(x==-1?1.-f.x:x==2?f.x:1.)*(y==-1?1.-f.y:y==2?f.y:1.); v+=w*step(z,texelFetch(uShadowMap,b+ivec2(x,y),0).r); } return v/9.; }
 `;
+// The lattice of vn2() in core.js as a 1024 x 1024 texture: same pattern, one fetch instead of four hashes. Noise was the largest
+// part of the compile time of every street shader (about 1 s each for road and cars on D3D11). noisy() rewires a shader to it.
+const lattice = () => { const N = 1024, D = new Uint8Array(N * N), F = Math.fround, X = new Float32Array(N), fr = (v) => v - Math.floor(v); for (let i = 0; i < N; i++) X[i] = fr(F((i < N / 2 ? i : i - N) * F(.1031)));
+  for (let j = 0, k = 0; j < N; j++) { const y = X[j]; for (let i = 0; i < N; i++, k++) { const x = X[i], d = F(x * F(y + 33.33) + y * F(x + 33.33) + x * F(x + 33.33)), v = F(F(x + y + 2 * d) * F(x + d)); D[k] = Math.round((v - Math.floor(v)) * 255); } }
+  const t = new THREE.DataTexture(D, N, N, THREE.RedFormat, THREE.UnsignedByteType); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; t.colorSpace = THREE.NoColorSpace; t.unpackAlignment = 1; t.needsUpdate = true; return t; };
+export const uNz = { value: lattice() };
+const NOISE = /* glsl */`uniform sampler2D uNz;
+float nz(vec2 p){vec2 i=floor(p),f=p-i;return textureLod(uNz,(i+f*f*(3.-2.*f)+.5)/1024.,0.).r;}
+float fz(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*nz(p);p=mat2(1.6,1.2,-1.2,1.6)*p+7.3;a*=.5;}return s;}
+`;
+export const noisy = (s) => NOISE + s.replace(/\bvn2\(/g, 'nz(').replace(/\bfbm2\(/g, 'fz(');
+// shadeSolid() without the window-shaped light patches: those start 6 m up, so for anything on the street they are dead code
+export const low = (shade) => shade.replace('glassCaustics(p,n)', 'vec3(0)');
 export const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 export const mix = (a, b, t) => a + (b - a) * t;
 

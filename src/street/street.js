@@ -27,5 +27,5 @@ export function buildStreet(renderer, city) {
   const cast = [...traffic.cast, ...people.cast, ...props.cast], last = new THREE.Vector3(1e6, 0, 0); let lt = -1e9;
   group.add(new Ticker((t, cam) => { const cut = !game || last.distanceToSquared(cam) > 3600 || Math.abs(t - lt) > 1; last.copy(cam); lt = t;
     streets.update(cam, cut); traffic.run(t); people.run(t); pave(cam); streets.draw(); traffic.tick(t); people.tick(t); props.tick(t); extra.signals(t, game); signs.faces.tick(t); }, () => { const on = !U.uShadowMap.value; for (const m of cast) m.visible = on; }));
-  group.userData.people = people.people; return { group, fx: fxg, steam, emit, tdepth, streets, traffic };
+  group.userData.people = people.people; group.userData.crowd = people.crowd; group.userData.traffic = traffic; return { group, fx: fxg, steam, emit, tdepth, streets, traffic };
 }
