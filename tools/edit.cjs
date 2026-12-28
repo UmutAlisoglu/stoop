@@ -1,0 +1,2 @@
+// helper for scripted edits: every old text must occur exactly once, line endings stay as they are
+const fs = require('fs'); module.exports = (f, L) => { const raw = fs.readFileSync(f, 'utf8'), crlf = raw.includes('\r\n'); let s = raw.replace(/\r\n/g, '\n'); for (const [x, y] of L) { if (s.split(x).length !== 2) throw f + ' found ' + (s.split(x).length - 1) + 'x: ' + x.slice(0, 90); s = s.replace(x, () => y); } fs.writeFileSync(f, crlf ? s.replace(/\n/g, '\r\n') : s); };

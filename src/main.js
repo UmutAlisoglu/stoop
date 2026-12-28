@@ -5,6 +5,7 @@ import { buildTextures } from './city/textures.js';
 import { buildCity } from './city/city.js';
 import { cull, look, watch } from './engine/cull.js';
 import { quality, setQuality, pickQuality } from './engine/quality.js';
+import { Pace } from './engine/pace.js';
 import { light, buildSunShadow, buildVolume, followLight } from './engine/light.js';
 import { Post } from './engine/post.js';
 import { buildStreet } from './street/street.js';
@@ -67,18 +68,19 @@ const SHUTTER = 1 / 90; // seconds the virtual shutter stays open
 function still(t, n) { post.live = false; post.still = true; post.size(1); let tex; for (let i = 0; i < n; i++) { const a = t + ((i + .5) / n - .5) * SHUTTER; sample(a, a - SHUTTER / n, (.5 + i * .7548776662) % 1, (.5 + i * .5698402910) % 1); post.blur(post.C.textures[0], n > 3 ? Math.min(6, Math.max(2, n / 3)) : 1, post.B); tex = post.accumulate(post.B.texture, 1 / n, i === 0); } setCam(t); let occ = 0; for (let k = -3; k <= 3; k++) { view.camera(t + k * .02, cam); occ += sunOcc(cam.position) / 7; } setCam(t); sunScreen(sunS); sunS.z = sunS.z || occ > 0 ? occ : 0; const p = sunS; if (Math.abs(p.x - .5) > .75 || Math.abs(p.y - .5) > .75) p.z = 0; post.final(tex, view.exposure(t), sunS, t); }
 
 // realtime quality: one sample per displayed frame, temporal AA, velocity-buffer motion blur
-function live(t, tPrev) { post.live = !post.reset; post.still = false; post.size(); sample(t, tPrev); const h = post.taa(); post.blur(h, SHUTTER / Math.max(t - tPrev, 1e-3), post.B); sunScreen(sunS); sunSm += (sunS.z - sunSm) * .25; sunS.z = sunSm; post.final(post.B.texture, view.exposure(t), sunS, t); }
+function live(t, tPrev) { if (!CAPTURE) pace.begin(); post.live = !post.reset; post.still = false; post.size(); sample(t, tPrev); const h = post.taa(); post.blur(h, SHUTTER / Math.max(t - tPrev, 1e-3), post.B); sunScreen(sunS); sunSm += (sunS.z - sunSm) * .25; sunS.z = sunSm; post.final(post.B.texture, view.exposure(t), sunS, t); if (!CAPTURE) pace.end(); }
 
-let dyn = 1; // resolution multiplier, lowered when the GPU cannot hold the display rate
+let dyn = 1; // factor on the render size, moved by pace so that the picture is as sharp as the graphics card can hold
+const pace = new Pace(gl, { get: () => dyn, set: (k) => { dyn = post.dyn = k; }, top: () => 1 / quality.scale });
 function resize() { let w, h; if (CAPTURE) { w = +Q.get('w') || 1920; h = +Q.get('h') || 1080; } else { const W = innerWidth, H = innerHeight; let cw = W, ch = Math.round(W * 9 / 16); if (ch > H) { ch = H; cw = Math.round(H * 16 / 9); } if (view.fill) { cw = W; ch = H; } const s = clamp((+Q.get('scale') || Math.min(devicePixelRatio, 1.5)), .3, 3); w = Math.round(cw * s); h = Math.round(ch * s); const cap = Math.min(1, 2560 / w); w = Math.round(w * cap); h = Math.round(h * cap); canvas.style.width = cw + 'px'; canvas.style.height = ch + 'px'; } renderer.setSize(w, h, false); post.dyn = dyn; post.resize(w, h); }
 
 init().then(async () => {
   resize(); await precompile(); const info = gl.getExtension('WEBGL_debug_renderer_info'); window.__info = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : '';
   window.__shot = { frame(t, n, type, q) { view.before?.(t); frame = Math.round(t * 960) % 64; still(t, n); return canvas.toDataURL(type, q); }, live(t, type, q) { post.reset = true; for (let i = 14; i >= 0; i--) live(t - i / 60, t - (i + 1) / 60); return canvas.toDataURL(type, q); },
     bench(t, n = 30) { const px = new Uint8Array(4); const sync = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); live(t, t - 1 / 60); sync(); const a = performance.now(); for (let i = 0; i < n; i++) live(t + i / 600, t + i / 600 - 1 / 60); renderer.setRenderTarget(null); sync(); return +((performance.now() - a) / n).toFixed(2); },
-    stats: () => ({ calls: post.calls, tris: post.tris, boxes: U.uBoxN.value }), post, U, scene, renderer, cam, light, cull, quality, setQuality, step(t, tPrev, cut) { if (cut) post.reset = true; live(t, tPrev); } };
+    stats: () => ({ calls: post.calls, tris: post.tris, boxes: U.uBoxN.value }), post, U, scene, renderer, cam, light, cull, quality, setQuality, pace, step(t, tPrev, cut) { if (cut) post.reset = true; live(t, tPrev); } };
   await warm(); const w0 = performance.now(); live(0, -1 / 60); post.reset = true; still(0, 1); gl.finish(); if (CAPTURE) window.__times.push('first ' + (performance.now() - w0).toFixed(0)); document.getElementById('load').style.opacity = 0;
-  if (Q.has('game')) { const { startGame } = await import('./game/game.js'); window.__game = startGame({ Q, CAPTURE, canvas, renderer, gl, scene, fx, cam, post, view, cast, live, still, resize, setScale: (k) => { dyn = post.dyn = k; }, getScale: () => dyn }); } else if (!CAPTURE) player(); window.__ready = true;
+  if (Q.has('game')) { const { startGame } = await import('./game/game.js'); window.__game = startGame({ Q, CAPTURE, canvas, renderer, gl, scene, fx, cam, post, view, cast, live, still, resize, pace }); } else if (!CAPTURE) player(); window.__ready = true;
 }).catch((e) => { console.error(e); window.__fail = String(e.stack || e); msg.textContent = 'This scene needs WebGL 2 with float render targets. ' + e.message; });
 
 // compile every program up front and in parallel, instead of one by one on the first frame
@@ -106,8 +108,7 @@ function player() {
   let t = +Q.get('t') || 0, playing = !Q.has('paused'), last = performance.now(), tPrev = t, dirty = true; const play = document.getElementById('play'), seek = document.getElementById('seek'), tc = document.getElementById('tc'); let hide; const ui = () => { document.body.classList.add('ui'); clearTimeout(hide); hide = setTimeout(() => playing && document.body.classList.remove('ui'), 1800); };
   const setPlay = (p) => { playing = p; play.textContent = p ? 'Pause' : 'Play'; dirty = true; post.reset = true; ui(); }; play.onclick = () => setPlay(!playing); seek.oninput = () => { t = +seek.value; setPlay(false); }; addEventListener('pointermove', ui); addEventListener('resize', () => { resize(); dirty = true; });
   addEventListener('keydown', (e) => { if (e.code === 'Space' && e.target !== play) { e.preventDefault(); setPlay(!playing); } if (e.code === 'ArrowRight' || e.code === 'ArrowLeft') { e.preventDefault(); t = clamp(t + (e.code === 'ArrowRight' ? 1 : -1) * (e.shiftKey ? .5 : 1 / 60), 0, DUR); setPlay(false); } if (e.code === 'KeyR') { t = 0; setPlay(true); } });
-  // hold the display rate by trading resolution; badly overloaded GPUs step down faster and further
-  let avg = 1 / 60, seen = 0; const adapt = (dt) => { if (Q.has('scale') || dt > 1.5) return; const slow = dt > .1; avg += (dt - avg) * (slow ? .35 : .06); if (++seen < (slow ? 5 : 45)) return; if (avg > 1 / 48 && dyn > .4) { dyn = Math.max(.4, dyn * clamp(Math.sqrt(1 / 56 / avg), slow ? .5 : .72, .95)); post.dyn = dyn; avg = 1 / 50; seen = 0; } };
+  const adapt = (dt) => { if (!Q.has('scale')) pace.step(dt); };
   if (/Intel|UHD|Iris|Radeon\(TM\) Graphics|SwiftShader|Basic Render/i.test(window.__info)) { const n = document.getElementById('note'); n.textContent = 'Running on integrated graphics. For full speed, start it with: npm start'; n.style.opacity = 1; setTimeout(() => (n.style.opacity = 0), 9000); }
   const loop = (now) => { requestAnimationFrame(loop); const raw = (now - last) / 1000, dt = Math.min(.12, raw); last = now; if (playing && !document.hidden) adapt(raw); if (playing) { tPrev = t; t += dt; if (t >= DUR) { t = 0; tPrev = 0; post.reset = true; } live(t, tPrev); } else if (dirty) { still(t, 16); dirty = false; } seek.value = t; tc.textContent = t.toFixed(2) + ' / 16.00'; };
   requestAnimationFrame(loop);

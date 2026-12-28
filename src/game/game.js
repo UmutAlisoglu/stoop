@@ -6,7 +6,7 @@ import { World } from './world.js'; import { Flight, findPerch } from './flight.
 const HANDOVER = 12.6, LIMIT = { x: 2550, z0: -4700, z1: 520, y: 690 };
 const TIPS = [['steer', 'Move the <kbd>mouse</kbd> to steer', (g) => g.steered > 1.2], ['flap', 'Hold <kbd>W</kbd> to flap and climb', (g) => g.F.S.p.y > 90], ['tuck', 'Hold <kbd>Space</kbd> to fold your wings and dive', (g) => g.F.S.v > 45 && g.F.S.tuck > .8], ['flare', 'Hold <kbd>S</kbd> to brake and turn tightly', (g) => g.F.S.flare > .9], ['roll', 'Tap <kbd>A</kbd> or <kbd>D</kbd> to roll aside', (g) => g.F.rollS !== 0], ['land', 'Brake just above a roof to land on it', (g) => g.F.sitting]];
 
-export function startGame({ Q, CAPTURE, canvas, renderer, cam, post, view, cast, live, still, resize, setScale, getScale }) {
+export function startGame({ Q, CAPTURE, canvas, renderer, cam, post, view, cast, live, still, resize, pace }) {
   const world = new World(cast.city.solids, cast.city.props), F = new Flight(world), C = new Chase(world), IN = new Input(canvas), iris = new Iris(renderer, post), hud = CAPTURE ? null : new Hud(), snd = new Sound(), S = F.S, bird = cast.falcon?.live, flock = cast.birds?.live;
   const g = { F, C, IN, flock, bird, iris, world, snd, mode: 'title', t: 0, steered: 0, best: 0, caught: 0, tip: 0, blend: 0, script: null, S, take, fly, crash: 0 };
   const pose = () => ({ t: 0, p: new THREE.Vector3(), q: new THREE.Quaternion(), fov: 60 }); let A = pose(), B = pose(); const from = new THREE.PerspectiveCamera(), v3 = new THREE.Vector3(), prevAim = new THREE.Vector3();
@@ -33,11 +33,11 @@ export function startGame({ Q, CAPTURE, canvas, renderer, cam, post, view, cast,
   if (CAPTURE) return g;
 
   // ------------------------------------------------ player
-  snd.prepare(); let last = performance.now(), dirty = 1, avg = 1 / 60, seen = 0; const run = () => g.mode === 'shot' || g.mode === 'fly'; resize();
+  snd.prepare(); let last = performance.now(), dirty = 1; const run = () => g.mode === 'shot' || g.mode === 'fly'; resize();
   const go = async () => { hud.open(false); snd.start(); await IN.lock(); if (g.held) { g.mode = g.held; g.held = null; } else g.mode = 'shot'; last = performance.now(); post.reset = true; hud.show(g.mode === 'fly'); }, stop = () => { if (!run()) return; g.held = g.mode; g.mode = 'pause'; hud.open(true, true); dirty = 1; snd.update(0, S, 99, true); };
   hud.$('go').onclick = go; hud.open(true, false); IN.onlock = (on) => { if (!on) stop(); }; document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); }); addEventListener('resize', () => { resize(); dirty = 1; }); addEventListener('keydown', (e) => { if (e.code === 'Escape') stop(); });
   const store = (k, d) => { try { return localStorage.getItem('stoop.' + k) ?? d; } catch { return d; } }, save = (k, v) => { try { localStorage.setItem('stoop.' + k, v); } catch {} }; { const s = hud.$('sens'), v = hud.$('vol'), i = hud.$('inv'); s.value = store('sens', 1); v.value = store('vol', .8); i.checked = store('inv', '0') === '1'; const ap = () => { IN.sens = +s.value; snd.vol = +v.value; IN.invert = i.checked; save('sens', s.value); save('vol', v.value); save('inv', i.checked ? '1' : '0'); }; s.oninput = v.oninput = i.onchange = ap; ap(); }
-  const adapt = (dt) => { if (Q.has('scale') || dt > 1.5) return; const slow = dt > .1; avg += (dt - avg) * (slow ? .35 : .06); const k = getScale(); if (++seen < (slow ? 5 : 45)) return; if (avg > 1 / 48 && k > .4) { setScale(Math.max(.4, k * clamp(Math.sqrt(1 / 56 / avg), slow ? .5 : .72, .95))); avg = 1 / 50; seen = 0; } };
+  const adapt = (dt) => { if (!Q.has('scale')) pace.step(dt); };
   let speedRun = 0; const loop = (now) => { requestAnimationFrame(loop); const raw = (now - last) / 1000, dt = Math.min(.05, Math.max(raw, 1e-3)); last = now;
     if (IN.took('Pause')) { if (run()) return void (document.exitPointerLock?.(), stop()); }
     if (g.mode === 'shot') { g.t += dt; const skip = IN.edge.size > 0; IN.edge.clear(); hud.tip('Press any key to take over'); if (skip || g.t >= HANDOVER) { hud.tip(''); take(g.t); hud.show(true); hud.say('You have the wings', 2); live(g.t, g.t - dt); return; } adapt(raw); live(g.t, g.t - dt); return; }
