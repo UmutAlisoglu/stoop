@@ -3,6 +3,7 @@ import { U, mat, clamp, setBoxes } from './engine/core.js';
 import { buildSky } from './engine/sky.js';
 import { buildTextures } from './city/textures.js';
 import { buildCity } from './city/city.js';
+import { cull, look, watch } from './engine/cull.js';
 import { light, buildSunShadow, buildVolume, followLight } from './engine/light.js';
 import { Post } from './engine/post.js';
 import { buildStreet } from './street/street.js';
@@ -36,10 +37,10 @@ async function init() {
   // sky dome with the sun disc
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), mat(`out vec3 vD; void main(){vD=position; vec4 c=uPV*vec4(position,0.); vCur=uVP*vec4(position,0.); vPrv=uPrevVP*vec4(position,0.); gl_Position=c.xyww; }`,
     `in vec3 vD; void main(){ vec3 d=normalize(vD); vec2 q=d.xz/(max(d.y,0.)+.16); vec3 wd=vec3(fbm2(q*46.)-.5,(fbm2(q*46.+31.)-.5)*.7,fbm2(q*46.+77.)-.5)+.45*vec3(vn2(q*430.)-.5,vn2(q*430.+9.)-.5,vn2(q*430.+5.)-.5); vec3 c=sky(normalize(d+wd*.0085*smoothstep(.0,.10,d.y)),0.); float a=acos(clamp(dot(d,uSunDir),-1.,1.)); float R=.0080; float s=smoothstep(R*1.04,R*.94,a); float mu=sqrt(max(0.,1.-a*a/(R*R))); c+=uSunCol*s*(260.+240.*mu); c+=uSunCol*(5.*exp(-a*95.)+.9*exp(-a*34.)+.10*exp(-a*9.)); emitG(c,vec3(0,1,0),1.,0.,vec3(0),0.); }`, { side: THREE.BackSide, name: 'dome' }));
-  dome.frustumCulled = false; dome.renderOrder = 10; scene.add(dome);
+  dome.frustumCulled = false; dome.userData.noCull = true; dome.renderOrder = 10; scene.add(dome);
   scene.updateMatrixWorld(true);
   const dyn = []; scene.traverse((o) => { if (o.userData.dynamic && o.visible) { o.visible = false; dyn.push(o); } });
-  dome.visible = false; await step('Casting the low sun', .72, () => buildSunShadow(renderer, scene)); dome.visible = true; dyn.forEach((o) => (o.visible = true));
+  dome.visible = false; await step('Casting the low sun', .72, () => buildSunShadow(renderer, scene)); watch(scene); dome.visible = true; dyn.forEach((o) => (o.visible = true));
   volume = await step('Bouncing light through the street', .8, () => buildVolume(renderer, street.emit));
   window.__city = cast.city = city; cast.street = street; updaters.push((t, tp, c) => followLight(c.position, !post.live)); if (city.update) updaters.push((t, tp, c) => city.update(c.position, c));
 }
@@ -52,7 +53,7 @@ function sample(t, tPrev, jx, jy) {
   setCam(tPrev); U.uPrevVP.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); setCam(t); U.uVP.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); U.uCam.value.copy(cam.position);
   { const i = (frame % 64) + 1; cam.projectionMatrix.elements[8] += ((jx ?? halton(i, 2)) - .5) * 2 / post.w; cam.projectionMatrix.elements[9] += ((jy ?? halton(i, 3)) - .5) * 2 / post.h; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert(); }
   U.uPV.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); U.uTime.value = t; U.uPrevTime.value = tPrev; U.uFrame.value = frame % 64; frame++;
-  for (const f of updaters) f(t, tPrev, cam); post.scene(scene, fx.children.length ? fx : null, cam);
+  look(cam); for (const f of updaters) f(t, tPrev, cam); post.scene(scene, fx.children.length ? fx : null, cam);
 }
 function sunScreen(out) { v3.copy(cam.position).addScaledVector(U.uSunDir.value, 4000); const p = v3.clone().project(cam); const front = v3.sub(cam.position).dot(cam.getWorldDirection(new THREE.Vector3())) > 0; out.set(p.x * .5 + .5, p.y * .5 + .5, 0); if (!front || Math.abs(p.x) > 1.25 || Math.abs(p.y) > 1.25) return out; out.z = sunOcc(cam.position); return out; }
 function sunOcc(o) { if (view.sunOcc) return view.sunOcc(o); const d = U.uSunDir.value; let v = 1; for (const b of window.__city.boxes) { let a = -1e9, e = 1e9; for (const k of [0, 1, 2]) { const c = o.getComponent(k), i = 1 / d.getComponent(k); let p = (b.min[k] - c) * i, q = (b.max[k] - c) * i; if (p > q) [p, q] = [q, p]; a = Math.max(a, p); e = Math.min(e, q); } if (a < e && e > 0) v = 0; } return v; }
@@ -74,7 +75,7 @@ init().then(async () => {
   resize(); await precompile(); const info = gl.getExtension('WEBGL_debug_renderer_info'); window.__info = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : '';
   window.__shot = { frame(t, n, type, q) { view.before?.(t); frame = Math.round(t * 960) % 64; still(t, n); return canvas.toDataURL(type, q); }, live(t, type, q) { post.reset = true; for (let i = 14; i >= 0; i--) live(t - i / 60, t - (i + 1) / 60); return canvas.toDataURL(type, q); },
     bench(t, n = 30) { const px = new Uint8Array(4); const sync = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); live(t, t - 1 / 60); sync(); const a = performance.now(); for (let i = 0; i < n; i++) live(t + i / 600, t + i / 600 - 1 / 60); renderer.setRenderTarget(null); sync(); return +((performance.now() - a) / n).toFixed(2); },
-    stats: () => ({ calls: post.calls, tris: post.tris, boxes: U.uBoxN.value }), post, U, scene, renderer, cam, light, step(t, tPrev, cut) { if (cut) post.reset = true; live(t, tPrev); } };
+    stats: () => ({ calls: post.calls, tris: post.tris, boxes: U.uBoxN.value }), post, U, scene, renderer, cam, light, cull, step(t, tPrev, cut) { if (cut) post.reset = true; live(t, tPrev); } };
   await warm(); const w0 = performance.now(); live(0, -1 / 60); post.reset = true; still(0, 1); gl.finish(); if (CAPTURE) window.__times.push('first ' + (performance.now() - w0).toFixed(0)); document.getElementById('load').style.opacity = 0;
   if (Q.has('game')) { const { startGame } = await import('./game/game.js'); window.__game = startGame({ Q, CAPTURE, canvas, renderer, gl, scene, fx, cam, post, view, cast, live, still, resize, setScale: (k) => { dyn = k; resize(); }, getScale: () => dyn }); } else if (!CAPTURE) player(); window.__ready = true;
 }).catch((e) => { console.error(e); window.__fail = String(e.stack || e); msg.textContent = 'This scene needs WebGL 2 with float render targets. ' + e.message; });
