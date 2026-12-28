@@ -84,7 +84,7 @@ export class Flight {
 }
 
 // the best place to sit near p: the middle of a roof edge that has open air in front of it
-export function findPerch(world, p, out = { p: V(), dir: V() }) { let best = 1e9, ok = false; const list = world.near(p.x, p.z, 170, []).slice(); for (const t of list) { const h = t.max[1]; if (h < 14 || h > 230 || t.max[0] - t.min[0] < 5 || t.max[2] - t.min[2] < 5) continue; for (let i = 0; i < 4; i++) {
+export function findPerch(world, p, out = { p: V(), dir: V() }) { let best = 1e9, ok = false; const list = world.near(p.x, p.z, 170, []).slice(); for (const t of list) { const h = t.max[1] + (t.rim || 0); if (t.thin || h < 14 || h > 230 || t.max[0] - t.min[0] < 5 || t.max[2] - t.min[2] < 5) continue; for (let i = 0; i < 4; i++) {
     const sx = i === 0 ? -1 : i === 1 ? 1 : 0, sz = i === 2 ? -1 : i === 3 ? 1 : 0;
-    const X = sx ? (sx > 0 ? t.max[0] - .25 : t.min[0] + .25) : clamp(p.x, t.min[0] + 2, t.max[0] - 2), z = sz ? (sz > 0 ? t.max[2] - .25 : t.min[2] + .25) : clamp(p.z, t.min[2] + 2, t.max[2] - 2); const score = Math.hypot(X - p.x, (h - Math.max(p.y, 30)) * .8, z - p.z); if (score >= best) continue; if (world.floor(X, z, 1e9) > h + .1) continue; o.set(X, h + .6, z); a.set(sx, 0, sz); if (world.ray(o, a, 14, null) < 14) continue; o.addScaledVector(a, 3); if (h - world.floor(o.x, o.z, h + .6) < 10) continue;
+    const X = sx ? (sx > 0 ? t.max[0] - .16 : t.min[0] + .16) : clamp(p.x, t.min[0] + 2, t.max[0] - 2), z = sz ? (sz > 0 ? t.max[2] - .16 : t.min[2] + .16) : clamp(p.z, t.min[2] + 2, t.max[2] - 2); const score = Math.hypot(X - p.x, (h - Math.max(p.y, 30)) * .8, z - p.z); if (score >= best) continue; if (world.floor(X, z, 1e9) > h + .1) continue; o.set(X, h + .6, z); a.set(sx, 0, sz); if (world.ray(o, a, 14, null) < 14) continue; o.addScaledVector(a, 3); if (h - world.floor(o.x, o.z, h + .6) < 10) continue;
     best = score; ok = true; out.p.set(X, h + .17, z); out.dir.copy(a); } } return ok ? out : null; }

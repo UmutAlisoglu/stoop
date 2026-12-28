@@ -3,7 +3,8 @@ import * as THREE from 'three';
 const CELL = 32;
 export class World {
   constructor(solids) { this.set(solids); }
-  set(solids) { this.b = solids; this.g = new Map(); solids.forEach((b, i) => { for (let x = Math.floor(b.min[0] / CELL); x <= Math.floor(b.max[0] / CELL); x++) for (let z = Math.floor(b.min[2] / CELL); z <= Math.floor(b.max[2] / CELL); z++) { const k = x * 4096 + z; let a = this.g.get(k); if (!a) this.g.set(k, a = []); a.push(i); } }); this.stamp = new Uint32Array(solids.length); this.tick = 0; }
+  // a tier with b.rim has a parapet of that height around its roof: four thin walls you can hit, and sit on
+  set(list) { const solids = list.slice(), w = .38; for (const b of list) if (b.rim > 0) { const [x0, y0, z0] = b.min, [x1, y1, z1] = b.max, y = y1 + b.rim, add = (a, c, d, e) => solids.push({ min: [a, y1, c], max: [d, y, e], style: b.style, seed: b.seed, thin: true }); add(x0, z0, x1, z0 + w); add(x0, z1 - w, x1, z1); add(x0, z0 + w, x0 + w, z1 - w); add(x1 - w, z0 + w, x1, z1 - w); } this.b = solids; this.g = new Map(); solids.forEach((b, i) => { for (let x = Math.floor(b.min[0] / CELL); x <= Math.floor(b.max[0] / CELL); x++) for (let z = Math.floor(b.min[2] / CELL); z <= Math.floor(b.max[2] / CELL); z++) { const k = x * 4096 + z; let a = this.g.get(k); if (!a) this.g.set(k, a = []); a.push(i); } }); this.stamp = new Uint32Array(solids.length); this.tick = 0; }
   // every solid whose footprint comes within r of (x, z)
   near(x, z, r, out = []) { out.length = 0; const s = ++this.tick; for (let i = Math.floor((x - r) / CELL); i <= Math.floor((x + r) / CELL); i++) for (let k = Math.floor((z - r) / CELL); k <= Math.floor((z + r) / CELL); k++) { const a = this.g.get(i * 4096 + k); if (a) for (const q of a) if (this.stamp[q] !== s) { this.stamp[q] = s; out.push(this.b[q]); } } return out; }
   // distance from p to the nearest wall, roof or the ground, capped at r. n receives the direction away from it. Negative inside.

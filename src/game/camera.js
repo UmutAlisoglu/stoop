@@ -14,7 +14,7 @@ export class Chase {
     // turning the view: quick to start, never whips round
     { const w = ease(lerp(8.5, 11, sit), dt); this.dir.lerp(f, w); if (this.dir.lengthSq() < .02) this.dir.copy(F.up).addScaledVector(F.d, .2); this.dir.normalize(); this.up.addScaledVector(WUP, ease(4 * (1 - this.dir.y * this.dir.y) + .02, dt)).addScaledVector(this.dir, -this.up.dot(this.dir)).normalize(); }
     this.v += (S.v - this.v) * ease(3, dt); this.roll += (S.bank * .34 - this.roll) * ease(6, dt); this.side += (clamp(Math.abs(S.bank)) * Math.sign(-S.bank) * .22 - this.side) * ease(3, dt); this.back += ((back ? 1 : 0) - this.back) * ease(9, dt); this.kick = Math.max(0, this.kick - dt * 1.8);
-    const k = smooth(18, 80, this.v), push = clamp((S.v - this.v) / 14, -.3, .5); let len = lerp(1.55, .74, k) * lerp(1, 1.5, sit) + S.flare * .35 + push * .5, high = lerp(.46, .34, k) + sit * .18;
+    const k = smooth(18, 80, this.v), push = clamp((S.v - this.v) / 14, -.3, .5); let len = lerp(1.5, .64, k) * lerp(1, 1.35, sit) + S.flare * .3 + push * .22, high = lerp(.46, .30, k) + sit * .14;
     r.crossVectors(this.dir, this.up).normalize(); u.crossVectors(r, this.dir); { const c = Math.cos(this.roll), s = Math.sin(this.roll); to.copy(r); r.multiplyScalar(c).addScaledVector(u, -s); u.multiplyScalar(c).addScaledVector(to, s); }
     const turn = 1 - 2 * smooth(.1, .9, this.back); to.copy(this.dir).multiplyScalar(-len * turn).addScaledVector(u, high * lerp(1, .45, this.back)).addScaledVector(r, this.side + Math.sin(this.back * Math.PI) * .9 + sit * .35);
     // keep the lens out of the walls: shorten the arm at once, let it out again slowly
