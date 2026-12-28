@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { U, COMMON, LIGHT, clamp, smooth } from './core.js';
+import { U, COMMON, LIGHT, clamp, smooth } from '../engine/core.js';
 import { bakeSteam, TILES, FRAMES, VARIANTS } from './steam-bake.js';
 
 // Steam plumes: every puff is a camera-facing card from a ray-marched flipbook. Its whole life (birth, rise, shear, roll-up,

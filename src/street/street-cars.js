@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { mat, rng } from './core.js';
-import { SHADE } from './materials.js';
+import { mat, rng } from '../engine/core.js';
+import { SHADE } from '../city/materials.js';
 import { curve, rbox, Parts, canvasTex, clamp, SUNSOFT } from './street-kit.js';
 
 // ================================================================== body design
@@ -205,7 +205,7 @@ void main(){ mat4 M=instanceMatrix; vec4 w=M*vec4(position,1.); vec4 q=w; q.xz-=
 const REFL_LITE = /* glsl */`
 vec3 reflLite(vec3 p,vec3 n,vec3 rd,float lod){
   float t=1e5; int id=traceBoxes(p+n*.05,rd,t); float tg=rd.y<-1e-4?-p.y/rd.y:1e6; bool hit=id>=0&&t<tg; float te=min(t,tg); if(!hit&&te>=1e5)return sky(rd,lod);
-  vec3 hp=p+rd*te,hn=hit?boxNormal(hp,id):vec3(0,1,0); bool gls=hit&&uBoxMin[max(id,0)].w<.5; vec3 irr=ambient(hp,hn),sunE=uSunCol*max(dot(hn,uSunDir),0.)*sunVis1(hp+hn*.6),rr=reflect(rd,hn); vec3 c;
+  vec3 hp=p+rd*te,hn=hit?boxNormal(hp,id):vec3(0,1,0); bool gls=hit&&BOXA(max(id,0)).w<.5; vec3 irr=ambient(hp,hn),sunE=uSunCol*max(dot(hn,uSunDir),0.)*sunVis1(hp+hn*.6),rr=reflect(rd,hn); vec3 c;
   if(!hit)c=vec3(.05)*(irr+sunE)/PI*1.6+vec3(.05,.022,.008)*step(abs(hp.x),14.);
   else { float f=.06+.94*pow(1.-abs(dot(hn,rd)),5.); if(gls)f=max(f,.22); vec3 sk=sky(normalize(gls?vec3(-rr.x*.3,abs(rr.y)*.35+.05,abs(rr.z)):vec3(rr.x,abs(rr.y)+.02,rr.z)),4.);
     vec3 sec=gls?vec3(.12,.12,.12)*irr/PI+vec3(1.,.62,.32)*.035+.45*sk*smoothstep(-10.,190.,hp.y):sk*mix(.3,1.,smoothstep(20.,260.,hp.y+rr.y*120.));

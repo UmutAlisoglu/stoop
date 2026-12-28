@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { mat } from './core.js';
-import { SURF } from './textures.js';
-import { SHADE } from './materials.js';
-import { HALF, WALK, BLOCK } from './city.js';
+import { mat } from '../engine/core.js';
+import { SURF } from '../city/textures.js';
+import { SHADE } from '../city/materials.js';
+import { HALF, WALK, BLOCK } from '../city/city.js';
 import { canvasTex, SUNSOFT } from './street-kit.js';
 
 // ------------------------------------------------------------------ rain water, shared by the road and by every lamp that lands on it

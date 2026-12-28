@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { pass, draw } from './core.js';
+import { pass, draw } from '../engine/core.js';
 
 // ------------------------------------------------ feather vanes drawn barb by barb into a texture array
 // 0 outer primary, 1 inner primary, 2 secondary, 3 rectrix, 4/5 back & covert, 6/7 breast, 8 head, 9 loose/downy, 10 scapular/tertial, 11 worn outer primary

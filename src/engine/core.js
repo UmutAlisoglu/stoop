@@ -52,6 +52,9 @@ uniform vec3 uCam,uSunDir,uSunCol,uVolMin,uVolSize,uFalcon; uniform float uVolOn
 uniform sampler2D uSky; uniform sampler2D uShadowMap; uniform mat4 uShadowMat; uniform vec4 uShadowInfo;
 uniform sampler3D uVol;
 uniform vec4 uBoxMin[${MAX_BOX}]; uniform vec4 uBoxMax[${MAX_BOX}]; uniform int uBoxN;
+/* building i: BOXA = min corner + style (below .5 is glass), BOXB = max corner + seed. Use these, never the storage behind them. */
+#define BOXA(i) uBoxMin[i]
+#define BOXB(i) uBoxMax[i]
 vec3 sky(vec3 d,float lod){vec2 uv=vec2(atan(d.x,-d.z)/(2.*PI)+.5,acos(clamp(d.y,-1.,1.))/PI);return textureLod(uSky,uv,lod).rgb;}
 float sunVis1(vec3 p){
   vec3 s=(uShadowMat*vec4(p,1.)).xyz; if(any(lessThan(s,vec3(0)))||any(greaterThan(s,vec3(1))))return 1.;
@@ -80,10 +83,10 @@ vec3 volIrr(vec3 p,vec3 n){
   return mix(v,skyI,smoothstep(0.,40.,outd));}
 vec3 ambient(vec3 p,vec3 n){return uVolOn>.5?volIrr(p+n*1.6,n):sky(normalize(n+vec3(0,.4,0)),7.)*PI*.5;}
 // --- traced city reflections against the building massing
-bool boxHit(vec3 ro,vec3 inv,int i,inout float tm){vec3 a=(uBoxMin[i].xyz-ro)*inv,b=(uBoxMax[i].xyz-ro)*inv;vec3 lo=min(a,b),hi=max(a,b);
+bool boxHit(vec3 ro,vec3 inv,int i,inout float tm){vec3 a=(BOXA(i).xyz-ro)*inv,b=(BOXB(i).xyz-ro)*inv;vec3 lo=min(a,b),hi=max(a,b);
   float n=max(max(lo.x,lo.y),lo.z),f=min(min(hi.x,hi.y),hi.z); if(n<f&&n>.02&&n<tm){tm=n;return true;}return false;}
 int traceBoxes(vec3 ro,vec3 rd,inout float t){vec3 inv=1./(rd+vec3(equal(rd,vec3(0)))*1e-6);int id=-1;for(int i=0;i<uBoxN;i++){if(boxHit(ro,inv,i,t))id=i;}return id;}
-vec3 boxNormal(vec3 p,int i){vec3 c=(uBoxMin[i].xyz+uBoxMax[i].xyz)*.5,h=(uBoxMax[i].xyz-uBoxMin[i].xyz)*.5;vec3 d=abs(p-c)/h;vec3 s=sign(p-c);
+vec3 boxNormal(vec3 p,int i){vec3 c=(BOXA(i).xyz+BOXB(i).xyz)*.5,h=(BOXB(i).xyz-BOXA(i).xyz)*.5;vec3 d=abs(p-c)/h;vec3 s=sign(p-c);
   return d.x>d.y&&d.x>d.z?vec3(s.x,0,0):d.y>d.z?vec3(0,s.y,0):vec3(0,0,s.z);}
 // style<.5: glass tower, else masonry
 vec3 proxyShade(vec3 p,vec3 n,vec3 rd,float style,float seed,float fw,bool useVol,vec3 second){
@@ -107,13 +110,13 @@ vec3 traceRefl(vec3 p,vec3 n,vec3 rd,float rough,float px,out float hitT){
   float t=1e5; int id=traceBoxes(p+n*.05,rd,t); hitT=t;
   float tg=rd.y<-1e-4?-p.y/rd.y:1e6;
   vec3 c;
-  if(id>=0&&t<tg){vec3 hp=p+rd*t;vec3 hn=boxNormal(hp,id); float st=uBoxMin[id].w; vec3 rr=reflect(rd,hn),sec; 
-    if(st<.5){ vec2 q=(abs(hn.x)>.5?hp.zy:hp.xy)/vec2(1.5,3.9); vec2 w=h22(floor(q)+uBoxMax[id].w*31.)-.5+(fract(q)-.5)*1.2; rr=normalize(rr+(abs(hn.x)>.5?vec3(0,w.y,w.x):vec3(w.x,w.y,0))*.018);
+  if(id>=0&&t<tg){vec3 hp=p+rd*t;vec3 hn=boxNormal(hp,id); float st=BOXA(id).w; vec3 rr=reflect(rd,hn),sec; 
+    if(st<.5){ vec2 q=(abs(hn.x)>.5?hp.zy:hp.xy)/vec2(1.5,3.9); vec2 w=h22(floor(q)+BOXB(id).w*31.)-.5+(fract(q)-.5)*1.2; rr=normalize(rr+(abs(hn.x)>.5?vec3(0,w.y,w.x):vec3(w.x,w.y,0))*.018);
       float t2=1e5; int i2=traceBoxes(hp+hn*.08,rr,t2); float g2=rr.y<-1e-4?-hp.y/rr.y:1e6;
-      if(i2>=0&&t2<g2){vec3 h2=hp+rr*t2,n2=boxNormal(h2,i2); vec3 a2=uBoxMin[i2].w<.5?vec3(.10,.115,.13):vec3(.36,.31,.25); sec=a2*(uVolOn>.5?ambient(h2,n2):vec3(.4))/PI+vec3(1.,.62,.32)*.035+(uBoxMin[i2].w<.5?(.16+.62*smoothstep(-.1,.9,-rr.z))*sky(normalize(vec3(-rr.x*.3,abs(rr.y)*.35+.05,rr.z)),4.)*smoothstep(-10.,190.,h2.y):vec3(0));}
+      if(i2>=0&&t2<g2){vec3 h2=hp+rr*t2,n2=boxNormal(h2,i2); vec3 a2=BOXA(i2).w<.5?vec3(.10,.115,.13):vec3(.36,.31,.25); sec=a2*(uVolOn>.5?ambient(h2,n2):vec3(.4))/PI+vec3(1.,.62,.32)*.035+(BOXA(i2).w<.5?(.16+.62*smoothstep(-.1,.9,-rr.z))*sky(normalize(vec3(-rr.x*.3,abs(rr.y)*.35+.05,rr.z)),4.)*smoothstep(-10.,190.,h2.y):vec3(0));}
       else if(g2<1e5)sec=groundRefl(hp+rr*g2); else sec=sky(rr,3.); sec+=rayHaze(hp,rr,min(t2,g2)); }
     else sec=sky(normalize(vec3(rr.x,abs(rr.y)+.02,rr.z)),4.)*mix(.3,1.,smoothstep(20.,260.,hp.y+rr.y*120.));
-    c=proxyShade(hp,hn,rd,st,uBoxMax[id].w,max(t*(px+rough*rough*1.5),.02),uVolOn>.5,sec);
+    c=proxyShade(hp,hn,rd,st,BOXB(id).w,max(t*(px+rough*rough*1.5),.02),uVolOn>.5,sec);
     vec3 fogc=sky(normalize(vec3(rd.x,.04,rd.z)),5.); c=mix(c,fogc,1.-exp(-t*.00045)); c+=rayHaze(p,rd,t);}
   else if(tg<1e5){hitT=tg; c=groundRefl(p+rd*tg)+rayHaze(p,rd,tg);}
   else c=sky(rd,max(rough*8.,0.));
@@ -192,3 +195,6 @@ export function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6D2B79
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 export const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+
+// the buildings that reflections, bounce light and sun tests can see: [{ min, max, style, seed }], nearest or most important first
+export function setBoxes(list) { const n = Math.min(list.length, MAX_BOX); for (let i = 0; i < n; i++) { const b = list[i]; U.uBoxMin.value[i].set(b.min[0], b.min[1], b.min[2], b.style); U.uBoxMax.value[i].set(b.max[0], b.max[1], b.max[2], b.seed); } U.uBoxN.value = n; return list.slice(0, n); }

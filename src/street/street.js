@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { rng, U } from './core.js';
+import { rng, U } from '../engine/core.js';
 import { Ticker } from './street-kit.js';
 import { buildGround } from './street-road.js';
 import { buildTraffic } from './street-traffic.js';

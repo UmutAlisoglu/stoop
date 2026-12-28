@@ -1,4 +1,4 @@
-import { rng, clamp, smooth, lerp } from './core.js';
+import { rng, clamp, smooth, lerp } from '../engine/core.js';
 // All lengths here are centimetres in the bird's own frame: -Z bill, +Y back, +X right wing.
 export const D2R = Math.PI / 180;
 

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { U } from './core.js';
-import { GB } from './geo.js';
+import { U } from '../engine/core.js';
+import { GB } from '../city/geo.js';
 
 // sun visibility for thin things: 16 texels of the static map, bilinearly weighted, so lit edges never break into texel-sized squares
 export const SUNSOFT = /* glsl */`

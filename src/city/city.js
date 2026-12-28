@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { GB, Inst, M4 } from './geo.js';
-import { rng, U, MAX_BOX, clamp } from './core.js';
+import { rng, U, MAX_BOX, clamp, setBoxes } from '../engine/core.js';
 import { L } from './textures.js';
 import { solidMat, glassMat, farMat, riverMat } from './materials.js';
 
-export const HALF = 14, WALK = 9.4; // street half width (building line), kerb line
-export const BLOCK = 120;           // cross street pitch along Z, streets are centred on multiples of it
+import { HALF, WALK, BLOCK } from './layout.js';
+export { HALF, WALK, BLOCK };
 
 const GREY = [.62, .62, .64], BRONZE = [.30, .22, .15], DARK = [.10, .10, .11];
 
@@ -206,11 +206,11 @@ export function buildCity() {
   prop('rig').add(M4(HALF - .55 - .8, 366, 70, -Math.PI / 2), [0, 0, .2, 0]).add(M4(-HALF + .4, 330, 88, Math.PI / 2), [0, 0, .4, 0]).add(M4(-HALF + 9.9 + .3, 232, -62, Math.PI / 2), [0, 0, .7, 0]).add(M4(HALF + 3 - .5, 356, -62, -Math.PI / 2), [0, 0, .7, 0]);
 
   // ---------------------------------------------------------------- surrounding city, one instanced draw
-  const nearBoxes = []; const colX = (k) => (k === 0 ? [[62, 95]] : [[104 * k + 9, 104 * k + 51], [104 * k + 53, 104 * k + 95]]);
+  const nearBoxes = [], massing = []; /* massing: every other building, for collision */ const colX = (k) => (k === 0 ? [[62, 95]] : [[104 * k + 9, 104 * k + 51], [104 * k + 53, 104 * k + 95]]);
   for (let k = 0; k <= 26; k++) for (const s of [-1, 1]) for (const [a, bq] of colX(k)) for (let j = -5; j <= 40; j++) {
     const bz0 = -j * 120 - 106, bz1 = -j * 120 - 14; let z = bz0; while (z < bz1 - 8) { let w = 24 + R() * 40; if (bz1 - z - w < 18) w = bz1 - z; const X = s * (a + bq) / 2, Z = z + w / 2; const dd = Math.hypot(X, Z + 60); const mid = Math.exp(-Math.pow(dd / 900, 2)); let h = 18 + R() * 46 + mid * Math.pow(R(), 1.7) * 330; if (R() < .025 * (1 + mid * 2) && dd > 150) h += 150 + R() * 130; if (k === 0 && j >= 0 && j < 4) h = Math.min(h, j < 1 ? 330 : 190);
       if (dd > 1700) h *= .72; const st = R() < .30 + mid * .2 ? 0 : R() < .5 ? 1 : 2; const seed = R(); const pal = st === 0 ? [T_BLUE, T_TEAL, T_BRONZE, T_GREY, T_CLEAR][Math.floor(R() * 5)] : [.75 + R() * .3, .70 + R() * .26, .62 + R() * .28]; const wx = bq - a, tiers = h > 90 ? (R() < .6 ? 3 : 2) : R() < .3 ? 2 : 1; let y = 0, ix = 0, iz = 0;
-      for (let t = 0; t < tiers; t++) { const y1 = t === tiers - 1 ? h : h * (tiers === 2 ? .62 : t === 0 ? .42 : .8); const M = M4(X, (y + y1) / 2, Z, 0, wx - ix, y1 - y, w - iz - 1); core2.add(M, [st, R() < .5 ? 1 : 0, seed, 0], [...pal, 1]); if (dd < 190) nearBoxes.push({ min: [X - (wx - ix) / 2, y, Z - (w - iz - 1) / 2], max: [X + (wx - ix) / 2, y1, Z + (w - iz - 1) / 2], style: st === 0 ? 0 : 1, seed, d: dd }); y = y1; ix += wx * (.12 + R() * .16); iz += w * (.12 + R() * .16); }
+      for (let t = 0; t < tiers; t++) { const y1 = t === tiers - 1 ? h : h * (tiers === 2 ? .62 : t === 0 ? .42 : .8); const M = M4(X, (y + y1) / 2, Z, 0, wx - ix, y1 - y, w - iz - 1); core2.add(M, [st, R() < .5 ? 1 : 0, seed, 0], [...pal, 1]); massing.push({ min: [X - (wx - ix) / 2, y, Z - (w - iz - 1) / 2], max: [X + (wx - ix) / 2, y1, Z + (w - iz - 1) / 2], style: st === 0 ? 0 : 1, seed }); if (dd < 190) nearBoxes.push({ min: [X - (wx - ix) / 2, y, Z - (w - iz - 1) / 2], max: [X + (wx - ix) / 2, y1, Z + (w - iz - 1) / 2], style: st === 0 ? 0 : 1, seed, d: dd }); y = y1; ix += wx * (.12 + R() * .16); iz += w * (.12 + R() * .16); }
       if (h > 120) { // skyline crowns
         const tw = wx - ix + wx * 0, td = w - iz - 1 + 0; const lastW = Math.max(8, wx - (ix - wx * .0)), k = R(); const cw = Math.max(9, (wx - ix) + wx * .14), cd = Math.max(9, (w - iz - 1) + w * .14); const c = st === 0 ? [.42, .45, .5] : pal.map((v) => v * .85); const base = M4(X, h, Z, 0, cw, 1, cd);
         const put = (n, sy, t = c) => prop(n).add(M4(X, h, Z, 0, cw, sy, cd), [0, 0, R(), 0], [...t, 1]);
@@ -241,8 +241,8 @@ export function buildCity() {
   for (const k in props) { const m = props[k].mesh(roofGeo[k], k.startsWith('fire') || k === 'rig' ? dbl : solid, k); group.add(m); }
 
   { const river = new GB(); const X = 2785, Z0 = 640, Z1 = -4945, F = 15000, y = .35; for (const [a, b, c, d] of [[-F, F, -F, Z1], [-F, F, Z0, F], [-F, -X, Z1, Z0], [X, F, Z1, Z0]]) river.quad([a, y, d], [b, y, d], [b, y, c], [a, y, c], [0, 1, 0]); const m = new THREE.Mesh(river.build(), riverMat()); m.frustumCulled = false; group.add(m); }
-  boxes.push(...nearBoxes.sort((a, b) => a.d - b.d).slice(0, MAX_BOX - boxes.length)); // hero volumes first, then nearest massing
-  const list = boxes.slice(0, MAX_BOX); list.forEach((b, i) => { U.uBoxMin.value[i].set(b.min[0], b.min[1], b.min[2], b.style); U.uBoxMax.value[i].set(b.max[0], b.max[1], b.max[2], b.seed); }); U.uBoxN.value = list.length;
-  return { group, boxes: list, steam, roofs, ledge: ledges[0], plan, solid, dbl };
+  const hero = boxes.slice(); boxes.push(...nearBoxes.sort((a, b) => a.d - b.d).slice(0, MAX_BOX - boxes.length)); // hero volumes first, then nearest massing
+  const list = setBoxes(boxes);
+  return { group, boxes: list, solids: hero.concat(massing), steam, roofs, ledge: ledges[0], plan, solid, dbl };
 }
 const core2 = new Inst();

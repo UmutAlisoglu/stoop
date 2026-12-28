@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { mat } from './core.js';
-import { GB } from './geo.js';
+import { mat } from '../engine/core.js';
+import { GB } from '../city/geo.js';
 
 // Two light turbine helicopters (Bell 206 / 407 proportions, metres, -Z forward) hanging in the haze.
 // The blades really spin: the shutter accumulation smears them, a faint translucent disc in the fx pass carries the rest.

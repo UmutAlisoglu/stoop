@@ -1,4 +1,4 @@
-import { rng, clamp, smooth, lerp } from './core.js';
+import { rng, clamp, smooth, lerp } from '../engine/core.js';
 import { D2R, COL, KIND, Feathers, curveOf, through, env, envN, surf, nrm, add, norm, mix3, sub } from './falcon-body.js';
 // Flight feathers, coverts, scapulars and tail. Everything is solved in right-wing space (cm) and mirrored for the left.
 

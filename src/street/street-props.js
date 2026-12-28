@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { mat, rng } from './core.js';
-import { GB, Inst, M4 } from './geo.js';
-import { L } from './textures.js';
-import { HALF, BLOCK } from './city.js';
+import { mat, rng } from '../engine/core.js';
+import { GB, Inst, M4 } from '../city/geo.js';
+import { L } from '../city/textures.js';
+import { HALF, BLOCK } from '../city/city.js';
 import { rbox, Swarm, SUNSOFT } from './street-kit.js';
 import { fxMaterials, fxQuad } from './street-road.js';
 import { RECT } from './street-signs.js';

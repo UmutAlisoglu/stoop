@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { U, mat, rng, clamp, smooth, lerp } from './core.js';
-import { pos as falconPos, cameraPose, noise } from './timeline.js';
+import { U, mat, rng, clamp, smooth, lerp } from '../engine/core.js';
+import { pos as falconPos, cameraPose, noise } from '../shot/timeline.js';
 import { pigeonGeo, downGeo } from './birds-geo.js';
 import { buildHelis } from './birds-heli.js';
 

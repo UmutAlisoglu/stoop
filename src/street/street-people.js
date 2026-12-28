@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { U, mat, rng } from './core.js';
-import { BLOCK } from './city.js';
+import { U, mat, rng } from '../engine/core.js';
+import { BLOCK } from '../city/city.js';
 import { Swarm, clamp, SUNSOFT } from './street-kit.js';
-import { SHADE } from './materials.js';
-import { SURF } from './textures.js';
+import { SHADE } from '../city/materials.js';
+import { SURF } from '../city/textures.js';
 import { fxMaterials, fxQuad } from './street-road.js';
 
 // ------------------------------------------------------------------ figures: lofted rings in a standing rest pose, bent by a gait in the vertex shader

@@ -1,12 +1,12 @@
 import * as THREE from 'three';
-import { U, mat, clamp } from './core.js';
-import { buildSky } from './sky.js';
-import { buildTextures } from './textures.js';
-import { buildCity } from './city.js';
-import { buildSunShadow, buildVolume } from './light.js';
-import { Post } from './post.js';
-import { buildStreet } from './street.js';
-import { DUR, cameraPose, exposure, falconPose, flare } from './timeline.js';
+import { U, mat, clamp } from './engine/core.js';
+import { buildSky } from './engine/sky.js';
+import { buildTextures } from './city/textures.js';
+import { buildCity } from './city/city.js';
+import { buildSunShadow, buildVolume } from './engine/light.js';
+import { Post } from './engine/post.js';
+import { buildStreet } from './street/street.js';
+import { DUR, cameraPose, exposure, falconPose, flare } from './shot/timeline.js';
 
 const Q = new URLSearchParams(location.search), CAPTURE = Q.has('capture');
 const canvas = document.getElementById('c');
@@ -18,6 +18,8 @@ const cam = new THREE.PerspectiveCamera(60, 16 / 9, .22, 9000); const post = new
 const msg = document.getElementById('msg'), pg = document.getElementById('pg');
 const step = async (label, k, fn) => { msg.textContent = label; pg.style.width = k * 100 + '%'; await new Promise((r) => (CAPTURE ? setTimeout(r, 0) : requestAnimationFrame(() => setTimeout(r, 0)))); const t0 = performance.now(); const r = await fn(); if (CAPTURE) { gl.finish(); (window.__times = window.__times || []).push(label.split(' ')[0] + ' ' + (performance.now() - t0).toFixed(0)); } return r; };
 
+// who drives: the shot's timeline by default, the game replaces these
+const view = { camera: cameraPose, exposure, fill: false }, cast = {};
 const updaters = []; // (t, prevT) → pose every moving thing as a pure function of time
 let volume;
 async function init() {
@@ -27,9 +29,9 @@ async function init() {
   const street = await step('Wetting the street', .5, () => { const s = buildStreet(renderer, city); scene.add(s.group); fx.add(s.fx); return s; }); updaters.push(() => { street.tdepth.value = post.G.depthTexture; });
   // self-contained performers. Each is optional so one broken module never takes the shot down (?skip=falcon,birds,steam)
   const tdepth = street.tdepth, ctx = { renderer, city, street, tdepth, sources: city.steam.concat(street.steam) }, skip = (Q.get('skip') || '').split(',');
-  for (const [name, load, fn] of [['falcon', () => import('./falcon.js'), 'buildFalcon'], ['birds', () => import('./birds.js'), 'buildBirds'], ['steam', () => import('./steam.js'), 'buildSteam']]) {
+  for (const [name, load, fn] of [['falcon', () => import('./life/falcon.js'), 'buildFalcon'], ['birds', () => import('./life/birds.js'), 'buildBirds'], ['steam', () => import('./life/steam.js'), 'buildSteam']]) {
     if (skip.includes(name)) continue;
-    try { const o = await step('Preparing the ' + name, .6, async () => (await load())[fn](ctx)); if (o.group) { o.group.traverse((m) => { if (m.isMesh) { m.userData.dynamic = true; m.frustumCulled = false; } }); scene.add(o.group); } if (o.fx) fx.add(o.fx); if (o.update) updaters.push((t, tp, c) => o.update(t, tp, c)); } catch (e) { console.error(name + ' failed: ' + (e.stack || e)); }
+    try { const o = await step('Preparing the ' + name, .6, async () => (await load())[fn](ctx)); if (o.group) { o.group.traverse((m) => { if (m.isMesh) { m.userData.dynamic = true; m.frustumCulled = false; } }); scene.add(o.group); } if (o.fx) fx.add(o.fx); if (o.update) updaters.push((t, tp, c) => o.update(t, tp, c)); cast[name] = o; } catch (e) { console.error(name + ' failed: ' + (e.stack || e)); }
   }
   // sky dome with the sun disc
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), mat(`out vec3 vD; void main(){vD=position; vec4 c=uPV*vec4(position,0.); vCur=uVP*vec4(position,0.); vPrv=uPrevVP*vec4(position,0.); gl_Position=c.xyww; }`,
@@ -39,13 +41,13 @@ async function init() {
   const dyn = []; scene.traverse((o) => { if (o.userData.dynamic && o.visible) { o.visible = false; dyn.push(o); } });
   dome.visible = false; await step('Casting the low sun', .72, () => buildSunShadow(renderer, scene)); dome.visible = true; dyn.forEach((o) => (o.visible = true));
   volume = await step('Bouncing light through the street', .8, () => buildVolume(renderer, street.emit));
-  window.__city = city;
+  window.__city = cast.city = city; cast.street = street; if (city.update) updaters.push((t, tp, c) => city.update(c.position, c));
 }
 
 // ------------------------------------------------ one sample of the shot at time t (velocity measured against tPrev)
 let frame = 0; const v3 = new THREE.Vector3(), vp = new THREE.Matrix4();
 const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
-function setCam(t) { cameraPose(t, cam); if (window.__cam) window.__cam(cam, t); cam.aspect = post.w / post.h; cam.updateProjectionMatrix(); cam.updateMatrixWorld(true); }
+function setCam(t) { view.camera(t, cam); if (window.__cam) window.__cam(cam, t); cam.aspect = post.w / post.h; cam.updateProjectionMatrix(); cam.updateMatrixWorld(true); }
 function sample(t, tPrev, jx, jy) {
   setCam(tPrev); U.uPrevVP.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); setCam(t); U.uVP.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); U.uCam.value.copy(cam.position);
   { const i = (frame % 64) + 1; cam.projectionMatrix.elements[8] += ((jx ?? halton(i, 2)) - .5) * 2 / post.w; cam.projectionMatrix.elements[9] += ((jy ?? halton(i, 3)) - .5) * 2 / post.h; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert(); }
@@ -60,20 +62,21 @@ const SHUTTER = 1 / 90; // seconds the virtual shutter stays open
 // offline quality: true sub-frame accumulation across the shutter
 // The pixel offsets use the R2 sequence: a base-2 one alternates left and right, locks onto the motion and leaves stepped ghosts.
 // Each sub-frame is smeared over several time steps, so neighbours overlap into an even streak with soft shutter edges.
-function still(t, n) { let tex; for (let i = 0; i < n; i++) { const a = t + ((i + .5) / n - .5) * SHUTTER; sample(a, a - SHUTTER / n, (.5 + i * .7548776662) % 1, (.5 + i * .5698402910) % 1); post.blur(post.C.textures[0], n > 3 ? Math.min(6, Math.max(2, n / 3)) : 1, post.B); tex = post.accumulate(post.B.texture, 1 / n, i === 0); } setCam(t); let occ = 0; for (let k = -3; k <= 3; k++) { cameraPose(t + k * .02, cam); occ += sunOcc(cam.position) / 7; } setCam(t); sunScreen(sunS); sunS.z = sunS.z || occ > 0 ? occ : 0; const p = sunS; if (Math.abs(p.x - .5) > .75 || Math.abs(p.y - .5) > .75) p.z = 0; post.final(tex, exposure(t), sunS, t); }
+function still(t, n) { let tex; for (let i = 0; i < n; i++) { const a = t + ((i + .5) / n - .5) * SHUTTER; sample(a, a - SHUTTER / n, (.5 + i * .7548776662) % 1, (.5 + i * .5698402910) % 1); post.blur(post.C.textures[0], n > 3 ? Math.min(6, Math.max(2, n / 3)) : 1, post.B); tex = post.accumulate(post.B.texture, 1 / n, i === 0); } setCam(t); let occ = 0; for (let k = -3; k <= 3; k++) { view.camera(t + k * .02, cam); occ += sunOcc(cam.position) / 7; } setCam(t); sunScreen(sunS); sunS.z = sunS.z || occ > 0 ? occ : 0; const p = sunS; if (Math.abs(p.x - .5) > .75 || Math.abs(p.y - .5) > .75) p.z = 0; post.final(tex, view.exposure(t), sunS, t); }
 
 // realtime quality: one sample per displayed frame, temporal AA, velocity-buffer motion blur
-function live(t, tPrev) { sample(t, tPrev); const h = post.taa(); post.blur(h, SHUTTER / Math.max(t - tPrev, 1e-3), post.B); sunScreen(sunS); sunSm += (sunS.z - sunSm) * .25; sunS.z = sunSm; post.final(post.B.texture, exposure(t), sunS, t); }
+function live(t, tPrev) { sample(t, tPrev); const h = post.taa(); post.blur(h, SHUTTER / Math.max(t - tPrev, 1e-3), post.B); sunScreen(sunS); sunSm += (sunS.z - sunSm) * .25; sunS.z = sunSm; post.final(post.B.texture, view.exposure(t), sunS, t); }
 
 let dyn = 1; // resolution multiplier, lowered when the GPU cannot hold the display rate
-function resize() { let w, h; if (CAPTURE) { w = +Q.get('w') || 1920; h = +Q.get('h') || 1080; } else { const W = innerWidth, H = innerHeight; let cw = W, ch = Math.round(W * 9 / 16); if (ch > H) { ch = H; cw = Math.round(H * 16 / 9); } const s = clamp((+Q.get('scale') || Math.min(devicePixelRatio, 1.5)), .3, 3) * dyn; w = Math.round(cw * s); h = Math.round(ch * s); const cap = Math.min(1, 2560 / w); w = Math.round(w * cap); h = Math.round(h * cap); canvas.style.width = cw + 'px'; canvas.style.height = ch + 'px'; } renderer.setSize(w, h, false); post.resize(w, h); }
+function resize() { let w, h; if (CAPTURE) { w = +Q.get('w') || 1920; h = +Q.get('h') || 1080; } else { const W = innerWidth, H = innerHeight; let cw = W, ch = Math.round(W * 9 / 16); if (ch > H) { ch = H; cw = Math.round(H * 16 / 9); } if (view.fill) { cw = W; ch = H; } const s = clamp((+Q.get('scale') || Math.min(devicePixelRatio, 1.5)), .3, 3) * dyn; w = Math.round(cw * s); h = Math.round(ch * s); const cap = Math.min(1, 2560 / w); w = Math.round(w * cap); h = Math.round(h * cap); canvas.style.width = cw + 'px'; canvas.style.height = ch + 'px'; } renderer.setSize(w, h, false); post.resize(w, h); }
 
 init().then(async () => {
   resize(); await precompile(); const info = gl.getExtension('WEBGL_debug_renderer_info'); window.__info = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : '';
-  window.__shot = { frame(t, n, type, q) { still(t, n); return canvas.toDataURL(type, q); }, live(t, type, q) { post.reset = true; for (let i = 14; i >= 0; i--) live(t - i / 60, t - (i + 1) / 60); return canvas.toDataURL(type, q); },
+  window.__shot = { frame(t, n, type, q) { frame = Math.round(t * 960) % 64; still(t, n); return canvas.toDataURL(type, q); }, live(t, type, q) { post.reset = true; for (let i = 14; i >= 0; i--) live(t - i / 60, t - (i + 1) / 60); return canvas.toDataURL(type, q); },
     bench(t, n = 30) { const px = new Uint8Array(4); const sync = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); live(t, t - 1 / 60); sync(); const a = performance.now(); for (let i = 0; i < n; i++) live(t + i / 600, t + i / 600 - 1 / 60); renderer.setRenderTarget(null); sync(); return +((performance.now() - a) / n).toFixed(2); },
     stats: () => ({ calls: post.calls, tris: post.tris, boxes: U.uBoxN.value }), post, U, scene, renderer, cam };
-  await warm(); const w0 = performance.now(); live(0, -1 / 60); post.reset = true; still(0, 1); gl.finish(); if (CAPTURE) window.__times.push('first ' + (performance.now() - w0).toFixed(0)); window.__ready = true; document.getElementById('load').style.opacity = 0; if (!CAPTURE) player();
+  await warm(); const w0 = performance.now(); live(0, -1 / 60); post.reset = true; still(0, 1); gl.finish(); if (CAPTURE) window.__times.push('first ' + (performance.now() - w0).toFixed(0)); window.__ready = true; document.getElementById('load').style.opacity = 0;
+  if (Q.has('game')) { const { startGame } = await import('./game/game.js'); window.__game = startGame({ Q, CAPTURE, canvas, renderer, gl, scene, fx, cam, post, view, cast, live, still, resize, setScale: (k) => { dyn = k; resize(); }, getScale: () => dyn }); } else if (!CAPTURE) player();
 }).catch((e) => { console.error(e); window.__fail = String(e.stack || e); msg.textContent = 'This scene needs WebGL 2 with float render targets. ' + e.message; });
 
 // compile every program up front and in parallel, instead of one by one on the first frame

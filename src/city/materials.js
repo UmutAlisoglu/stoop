@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mat, U } from './core.js';
+import { mat, U } from '../engine/core.js';
 import { SURF } from './textures.js';
 
 // ------------------------------------------------------------------ textured solids

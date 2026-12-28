@@ -5,10 +5,12 @@
   "type": "module",
   "scripts": {
     "start": "node tools/play.mjs",
-    "dev": "vite --port 5173 --strictPort",
+    "dev": "node tools/dev.mjs",
     "build": "vite build",
     "preview": "vite preview --port 4173",
-    "render": "node tools/capture.mjs --video"
+    "render": "node tools/capture.mjs --video",
+    "compare": "node tools/compare.mjs",
+    "views": "node tools/views.mjs"
   },
   "dependencies": {
     "three": "^0.188.0"

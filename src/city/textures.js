@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { U, pass, draw, rt } from './core.js';
+import { U, pass, draw, rt } from '../engine/core.js';
 
 // Tiling PBR texture set baked on the GPU into two texture arrays:
 //   A = albedo (sqrt encoded) + height,  B = normal.xy, roughness, cavity AO

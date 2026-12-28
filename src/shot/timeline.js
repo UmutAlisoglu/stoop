@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, smooth, lerp } from './core.js';
+import { clamp, smooth, lerp } from '../engine/core.js';
 export const DUR = 16;
 
 // ------------------------------------------------ keyframe helper (monotone-ish cubic hermite)

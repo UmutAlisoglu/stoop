@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { mat } from './core.js';
-import { GB, Inst, M4 } from './geo.js';
-import { L } from './textures.js';
-import { SHADE } from './materials.js';
-import { HALF } from './city.js';
+import { mat } from '../engine/core.js';
+import { GB, Inst, M4 } from '../city/geo.js';
+import { L } from '../city/textures.js';
+import { SHADE } from '../city/materials.js';
+import { HALF } from '../city/city.js';
 import { canvasTex, rbox } from './street-kit.js';
 
 const S = 4096;

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { pass, draw, rt } from './core.js';
+import { pass, draw, rt } from '../engine/core.js';
 
 // Bakes everything the steam needs once at load:
 //  noise : tileable 3D noise (gradient fbm, billow, fine billow, fine fbm)

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { U, pass, draw } from './core.js';
-import { depthMat } from './materials.js';
+import { depthMat } from '../city/materials.js';
 
 // ------------------------------------------------ static sun shadow map covering the whole canyon (rendered once)
 export function buildSunShadow(renderer, scene) {
@@ -25,13 +25,13 @@ export function buildVolume(renderer, emitters) {
   const u = { uSlice: { value: 0 }, uDir: { value: 0 }, uN: { value: new THREE.Vector3(NX, NY, NZ) }, uEP: { value: ep }, uEC: { value: ec }, uBounce: { value: 0 } };
   const m = pass(/* glsl */`uniform float uSlice; uniform int uDir; uniform vec3 uN; uniform vec4 uEP[24]; uniform vec3 uEC[24]; uniform float uBounce; out vec4 o;
   void main(){ vec3 q=vec3(gl_FragCoord.xy,uSlice+.5)/uN; vec3 p=uVolMin+q*uVolSize; float inside=0.;
-    for(int i=0;i<uBoxN;i++){vec3 a=uBoxMin[i].xyz-.2,b=uBoxMax[i].xyz+.2; if(all(greaterThan(p,a))&&all(lessThan(p,b)))inside=1.;}
+    for(int i=0;i<uBoxN;i++){vec3 a=BOXA(i).xyz-.2,b=BOXB(i).xyz+.2; if(all(greaterThan(p,a))&&all(lessThan(p,b)))inside=1.;}
     if(inside>.5){o=vec4(0);return;}
     vec3 N=uDir==0?vec3(1,0,0):uDir==1?vec3(-1,0,0):uDir==2?vec3(0,1,0):uDir==3?vec3(0,-1,0):uDir==4?vec3(0,0,1):vec3(0,0,-1);
     vec3 T=abs(N.y)>.5?vec3(1,0,0):vec3(0,1,0),Bn=cross(N,T); vec3 acc=vec3(0); const int K=72; float rot=h13(p)*6.283;
     for(int k=0;k<K;k++){ float r=sqrt((float(k)+.5)/float(K)),a=float(k)*2.39996+rot; vec3 d=normalize(T*r*cos(a)+Bn*r*sin(a)+N*sqrt(max(0.,1.-r*r)));
       float t=1e5; int id=traceBoxes(p,d,t); float tg=d.y<-1e-4?-p.y/d.y:1e6; vec3 L;
-      if(id>=0&&t<tg){ vec3 h=p+d*t,n=boxNormal(h,id); float gl=uBoxMin[id].w<.5?1.:0.; vec3 alb=n.y>.5?vec3(.1):mix(vec3(.40,.34,.27),vec3(.07,.08,.085),gl); vec3 irr=uSunCol*max(dot(n,uSunDir),0.)*sunVis1(h+n*.6); if(uBounce>.5)irr+=volIrr(h+n*2.5,n);
+      if(id>=0&&t<tg){ vec3 h=p+d*t,n=boxNormal(h,id); float gl=BOXA(id).w<.5?1.:0.; vec3 alb=n.y>.5?vec3(.1):mix(vec3(.40,.34,.27),vec3(.07,.08,.085),gl); vec3 irr=uSunCol*max(dot(n,uSunDir),0.)*sunVis1(h+n*.6); if(uBounce>.5)irr+=volIrr(h+n*2.5,n);
         L=alb*irr/PI; if(n.y<.5)L+=vec3(1.,.66,.36)*.055; // lit offices
         if(gl>.5){vec3 r2=reflect(d,n);L+=.22*sky(normalize(vec3(r2.x,abs(r2.y)+.05,r2.z)),6.)*smoothstep(20.,240.,h.y);} }
       else if(tg<1e5){ vec3 h=p+d*tg; vec3 irr=uSunCol*uSunDir.y*sunVis1(h+vec3(0,.5,0)); if(uBounce>.5)irr+=volIrr(h+vec3(0,2.5,0),vec3(0,1,0)); L=vec3(.055)*irr/PI*2.+vec3(.040,.022,.011)*step(abs(h.x),14.); }

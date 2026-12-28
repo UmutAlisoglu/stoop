@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { U, rng } from './core.js';
-import { BLOCK } from './city.js';
+import { U, rng } from '../engine/core.js';
+import { BLOCK } from '../city/city.js';
 import { Swarm } from './street-kit.js';
 import { TYPES, carGeo, carMat, taxiGear, decals } from './street-cars.js';
 import { fxMaterials, fxQuad } from './street-road.js';

@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { mat, rng } from './core.js';
-import { GB, Inst, M4 } from './geo.js';
-import { L } from './textures.js';
-import { farMat } from './materials.js';
-import { HALF, BLOCK } from './city.js';
+import { mat, rng } from '../engine/core.js';
+import { GB, Inst, M4 } from '../city/geo.js';
+import { L } from '../city/textures.js';
+import { farMat } from '../city/materials.js';
+import { HALF, BLOCK } from '../city/city.js';
 
 // The avenue behind the start of the dive (z +134 .. +1066) is only ever seen from 200 m and higher: party-wall blocks with busy roofs and lit shopfronts
 export function buildBehind(group, city) {

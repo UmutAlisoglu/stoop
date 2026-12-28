@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { U, mat, COMMON, clamp, smooth, lerp } from './core.js';
-import { falconPose, flare as flareAt, bodyRoll, noise } from './timeline.js';
+import { U, mat, COMMON, clamp, smooth, lerp } from '../engine/core.js';
+import { falconPose, flare as flareAt, bodyRoll, noise } from '../shot/timeline.js';
 import { buildFeatherTex } from './falcon-tex.js';
 import { layBody, laySolids, D2R } from './falcon-body.js';
 import { layWings, poseWings } from './falcon-wing.js';

@@ -1,11 +1,13 @@
 // Deterministic frame capture. Drives an installed Chrome over the DevTools protocol, no extra packages.
 //   node tools/capture.mjs --t 1,4.5,12 --size 2560x1440 --sub 16 --out renders/check
 //   node tools/capture.mjs --video --fps 60 --size 2560x1440 --sub 8
+//   --solo waits for an idle graphics card (for timing), --query game=1 opens the game instead of the shot, --eval runs code in the page first
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync, existsSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { serve, url as local } from './serve.mjs';
+import { serve, port, url as local } from './serve.mjs';
+import { gpu, free } from './gpu.mjs';
 
 const args = {};
 for (let i = 2; i < process.argv.length; i++) {
@@ -19,7 +21,7 @@ for (let i = 2; i < process.argv.length; i++) {
 const [W, H] = (args.size || '1920x1080').split('x').map(Number);
 const sub = Number(args.sub || 8);
 const out = resolve(args.out || 'renders/check');
-const url = args.url || local; if (!args.url) await serve();
+const url = args.url || local; if (!args.url) await serve(); const lane = await gpu(args.solo);
 const query = args.query ? '&' + args.query : '';
 mkdirSync(out, { recursive: true });
 
@@ -30,7 +32,7 @@ const chromePaths = [process.env.CHROME_PATH,
 const chrome = chromePaths.find(existsSync);
 if (!chrome) throw new Error('Chrome not found, set CHROME_PATH');
 
-const profile = join(tmpdir(), 'stoop-capture-slot' + (args.slot || 0));
+const profile = join(tmpdir(), 'stoop-capture-slot' + (args.slot || port + '-' + lane));
 // Chrome picks a free port and writes it into its own profile, so parallel captures can never talk to each other's browser
 const portFile = join(profile, 'DevToolsActivePort'); rmSync(portFile, { force: true });
 const proc = spawn(chrome, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
@@ -40,7 +42,7 @@ const proc = spawn(chrome, ['--headless=new', '--remote-debugging-port=0', `--us
 
 let done = false;
 const cleanup = () => { if (!done) { done = true; try { proc.kill(); } catch {} } };
-process.on('exit', () => { try { proc.kill(); } catch {} });
+process.on('exit', () => { try { proc.kill(); } catch {} free(); });
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let target;
@@ -52,13 +54,14 @@ if (!target) throw new Error('Chrome did not start');
 const ws = new WebSocket(target.webSocketDebuggerUrl);
 await new Promise((r) => (ws.onopen = r));
 let id = 0; const pending = new Map();
-let errors = 0;
+let errors = 0, broken = '';
 ws.onmessage = (m) => {
   const d = JSON.parse(m.data);
   if (d.id) { const p = pending.get(d.id); pending.delete(d.id); d.error ? p.rej(new Error(JSON.stringify(d.error))) : p.res(d.result); }
   else if (d.method === 'Runtime.consoleAPICalled' && (['error', 'warning'].includes(d.params.type) || args.verbose)) {
     if (errors++ < 14) console.log('[page ' + d.params.type + ']', d.params.args.map((a) => a.value ?? a.description ?? '').join(' ').slice(0, 2600));
-  } else if (d.method === 'Runtime.exceptionThrown') console.log('[exception]', (d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text).slice(0, 1500));
+  } else if (d.method === 'Log.entryAdded' && d.params.entry.level === 'error' && /status of (500|404)/.test(d.params.entry.text) && !/favicon/.test(d.params.entry.url || '')) { broken = d.params.entry.url; console.log('[load error]', broken); }
+  else if (d.method === 'Runtime.exceptionThrown') console.log('[exception]', (d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text).slice(0, 1500));
 };
 const send = (method, params = {}) => new Promise((res, rej) => { pending.set(++id, { res, rej }); ws.send(JSON.stringify({ id, method, params })); });
 const evaluate = async (expression) => {
@@ -66,12 +69,12 @@ const evaluate = async (expression) => {
   if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
   return r.result.value;
 };
-await send('Runtime.enable'); await send('Page.enable');
+await send('Runtime.enable'); await send('Log.enable'); await send('Page.enable');
 await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: false });
 const t0 = Date.now();
 await send('Page.navigate', { url: `${url}?capture=1&w=${W}&h=${H}${query}` });
 let ok = false;
-for (let i = 0; i < 1200; i++) {
+for (let i = 0; i < 900 && !broken; i++) {
   await sleep(100);
   const s = await evaluate('window.__fail ? "fail:"+window.__fail : (window.__ready ? "ready" : "")').catch(() => '');
   if (s === 'ready') { ok = true; break; }
