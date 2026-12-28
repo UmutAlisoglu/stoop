@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { U, mat, rng } from '../engine/core.js';
 import { BLOCK } from '../city/city.js';
-import { Swarm, clamp, SUNSOFT } from './street-kit.js';
+import { Swarm, Kind, clamp, SUNSOFT } from './street-kit.js';
 import { SHADE } from '../city/materials.js';
 import { SURF } from '../city/textures.js';
 import { fxMaterials, fxQuad } from './street-road.js';
@@ -96,9 +96,9 @@ void main(){ vec3 n=normalize(vN),rd=normalize(vP-uCam); if(!gl_FrontFacing)n=-n
   float nv=max(dot(ng,-rd),0.); float rim=pow(1.-nv,2.6); float fwd=pow(sat(dot(rd,uSunDir)*.5+.5),6.); col+=uSunCol*sv*rim*fuzz*(.016+.22*alb)*fwd*sat(dot(ng,uSunDir)*.7+.5); col+=ambient(vP,n)/PI*alb*rim*fuzz*.8;
   emitG(col+em,n,.9,0.,vec3(0),0.); }`;
 
-export function buildPeople(group, fxg, td) {
-  const R = rng(9917), F = fxMaterials(td), shade = new Swarm([{ geo: fxQuad(), mat: F.shade, to: 150 }], { name: 'fx-foot', order: -8 });
-  const LQ = [1, .62, .34]; const sw = VAR.map((o) => { const m = mat(PVS, PFS, { name: 'ped-' + o.n, side: THREE.DoubleSide, uniforms: { uV: { value: new THREE.Vector4(+o.puff || 0, o.pack ? 1 : 0, o.hem, o.fem ? 1 : 0) } } }); return new Swarm(LQ.map((q, i) => ({ geo: figure(o, q), mat: m, to: [24, 60, 330][i] })), { name: 'ped' }); });
+export function buildPeople(group, shadeKind) {
+  const R = rng(9917), shade = new Swarm(shadeKind, false, 150);
+  const LQ = [1, .62, .34]; const sw = VAR.map((o) => { const m = mat(PVS, PFS, { name: 'ped-' + o.n, side: THREE.DoubleSide, uniforms: { uV: { value: new THREE.Vector4(+o.puff || 0, o.pack ? 1 : 0, o.hem, o.fem ? 1 : 0) } } }); return new Swarm(new Kind(group, 'ped-' + o.n, LQ.map((q, i) => ({ geo: figure(o, q), mat: m, to: [24, 60, 330][i], cap: [60, 160, 400][i] })), 1.4, .9)); });
   const T0 = 12.2; const W = [18, 14, 13, 9, 13, 11, 9, 5, 8], sum = W.reduce((a, b) => a + b); const pickV = (walk) => { let k = R() * sum; for (let i = 0; i < W.length; i++) { k -= W[i]; if (k < 0) return i; } return 0; };
   const person = (x, z, ry, v, o = {}) => { let i = o.v ?? pickV(); const seed = R(), V = VAR[i]; const s = (V.fem ? .925 : .985) + (R() - .5) * .11; const pose = V.phone ? 1 : V.brolly ? 3 : V.case ? 0 : V.puff || V.hat ? (R() < .45 ? 2 : 0) : R() < .22 ? 2 : 0; const vx = Math.sin(ry) * v, vz = Math.cos(ry) * v; const y = o.y ?? .155; const px = x - vx * T0, pz = z - vz * T0;
     const q = sw[i].add(px, y, pz, ry, s, [seed, R(), v ? 1 : 0, pose], [vx, vz, 0, 0], 1.4); q.sy = s * (.985 + R() * .03); if (o.far) return; shade.add(px, y > .1 ? .15 : 0, pz, ry, 1, [0, .72, 0, 0], [vx, vz, .20, .17], 1.2); if (v) shade.add(px, y > .1 ? .15 : 0, pz, ry, 1, [1.75 * s, .75, 22, 1], [vx, vz, .22, .15], 24); };
@@ -114,7 +114,6 @@ export function buildPeople(group, fxg, td) {
     for (const e of [-1, 1]) for (let l = 0; l < 6; l++) { const zc = -j * BLOCK + e * (10.25 + l * .56), dir = (l % 2 ? 1 : -1) * (R() < .15 ? -1 : 1); for (let x = -46 + R() * 3; x < 46;) { const on = Math.abs(x) < 9.5; person(x, zc + (R() - .5) * .3, dir * Math.PI / 2 + (R() - .5) * .08, wspd() * 1.04, { y: 0, far: !hero && j !== -1 }); x += (hero ? 1.5 : 3.2) + R() * (hero ? 4.6 : 8) + (on ? 0 : 3); } } }
   // those who step up on the side-street pavement are lifted by the kerb height
   const lift = []; for (const S of [...sw, shade]) for (const q of S.items) if (Math.abs(q.aT[0]) > .5) lift.push(q), q.b = q.y > .1 ? 0 : q.y;
-  for (const S of sw) S.build(group); shade.build(fxg);
   const sg = sw.map((S, i) => S.casters(figure(VAR[i], .5))).filter(Boolean); sg.forEach((m) => group.add(m));
-  const isSh = new Set(shade.items); return { tick(t, cam, k) { for (const m of sg) m.visible = !U.uShadowMap.value; if (!U.uShadowMap.value) return; for (const q of lift) { const x = Math.abs(q.x + q.aT[0] * t), u = clamp((x - 9.4) / .35), h = .155 * u * u * (3 - 2 * u); q.y = isSh.has(q) ? h : h; } for (const S of sw) S.tick(t, cam, k); shade.tick(t, cam, k); } };
+  return { cast: sg, tick(t) { for (const q of lift) { const x = Math.abs(q.x + q.aT[0] * t), u = clamp((x - 9.4) / .35); q.y = .155 * u * u * (3 - 2 * u); } for (let i = 0; i < sw.length; i++) sw[i].tick(t); shade.tick(t); } };
 }
