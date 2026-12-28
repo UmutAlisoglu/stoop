@@ -8,6 +8,7 @@ vec3 hub(vec4 q){return NECK+4.*uBack*vec3(-q.y,q.x,0.);} /* the living neck tur
 vec3 qrot(vec4 q,vec3 v){return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v);}
 // the rump bends with the tail
 uniform vec2 uTailP,uNeck; uniform vec3 uOff,uOffP; void rump(float a,inout vec3 p,inout vec3 n){ float w=smoothstep(7.,11.5,p.z); if(w>0.){ float c=cos(a*w),s=sin(a*w); vec3 q=p-vec3(0,.42,9.4); p=vec3(q.x,q.y*c-q.z*s,q.y*s+q.z*c)+vec3(0,.42,9.4); n=vec3(n.x,n.y*c-n.z*s,n.y*s+n.z*c); } }
+vec3 loose(vec3 p,float nk){ float k=uBack*smoothstep(.55,1.,nk)*smoothstep(-10.5,-5.,p.z)*smoothstep(7.,-1.,p.z)*smoothstep(.8,-3.5,p.y); p.y-=1.15*k; p.x*=1.+.05*k; return p; }
 vec3 reach(float z,float k,vec3 o){float w=smoothstep(-5.5,-11.,z);return (vec3(0.,1.45,-1.35)*k+o)*w;} /* o: the neck takes up what the body does, so the head can hang still in the air */
 vec4 headQ(vec4 q,float z){float w=smoothstep(-5.2,-11.4,z); return normalize(mix(vec4(0,0,0,1),q,w));}
 `;
@@ -25,7 +26,7 @@ vec3 shape(int o,float time,float wind,vec4 hq,float tp,float nk,vec3 ho,out vec
   float ph=aD.y*6.2832,tt=time*(1.+.25*aD.y); float gust=.35+.65*vn1(time*5.3+a.z*.23+aD.y*1.3)+.5*vn1(time*2.1+a.x*.4); float s=sin(tt*83.+ph-a.z*1.1)*.55+sin(tt*131.+ph*2.7)*.28+sin(tt*47.+ph*1.7-a.z*.6)*.4;
   float am=aD.x*wind*gust*v*v; p+=n*am*(s+.45)+B*am*.35*sin(tt*61.+ph*3.1); N=normalize(N-T*am*s*.5+B*x*am*.6*sin(tt*97.+ph));
   #ifndef DYN
-  p.xy*=1.-uTuck*.045*aD.w; rump(tp,p,N); vec4 q=headQ(hq,p.z); vec3 J=hub(hq); p=J+qrot(q,p-J)+reach(p.z,nk,ho); N=qrot(q,N);T=qrot(q,T);S=qrot(q,S);
+  p.xy*=1.-uTuck*.045*aD.w; p=loose(p,nk); rump(tp,p,N); vec4 q=headQ(hq,p.z); vec3 J=hub(hq); p=J+qrot(q,p-J)+reach(p.z,nk,ho); N=qrot(q,N);T=qrot(q,T);S=qrot(q,S);
   #endif
   return p*.01; }
 uniform float uCull;
@@ -64,12 +65,12 @@ void main(){
   int L=int(fA.x+.5),K=int(fA.y+.5); float px=ign(gl_FragCoord.xy+5.588238*uFrame); vec4 tx=texture(uFeath,vec3(vX.x*.5+.5,vX.y,fA.x)); if(K==1||K==5)tx.a=max(tx.a,step(.03,vX.y))*smoothstep(.0,K==1?.55:.34,tx.b); /* down has no edge */ else if(fract(fA.z*5.3)>.14)tx.a=max(tx.a,smoothstep(.03,.07,tx.b)*step(.03,vX.y)); if(tx.a<=max(fract(px+fA.z*.618),.06))discard;
   float dx,D,y0; fcoord(L,vX,dx,D,y0); vec3 v=normalize(uCam-vP); vec3 T=normalize(vT),N=normalize(vN); vec3 B=normalize(cross(N,T))*fA.w; float back=dot(N,v)<0.?1.:0.; float ds=length(uCam-vP);
   float y=vX.y,ed=tx.b,seed=fA.z; vec3 cA=fB.rgb,cB=fC.rgb; float tb=.6; if(K==5)cA=mix(cA,cB,smoothstep(.62,.94,y+.10*(tx.r-.5))); /* head feathers change colour along their length: the edges of the pattern dissolve */ float wht=K==1||K==6?1.:K==5?smoothstep(.08,.30,lum(cA)):0.;
-  if(uBack>.001&&wht<1.){ float pale=smoothstep(.055,.15,lum(cA)); cA=mix(cA,mix(vec3(lum(cA)),cA,.50)*mix(1.85,1.12,pale)+vec3(.0032,.0036,.0043),uBack*(1.-wht)); if(K!=2)cB=mix(cB,mix(vec3(lum(cB)),cB,.5)*1.35+(K==4?vec3(.021,.022,.024):vec3(.001)),uBack); } /* slate back at its real brightness; the shot plays it darker */ float mark=fC.w,nb=fB.w; vec3 alb=cA; float fw=max(fwidth(y0)*1.2,.012); float yt=mix(y,y0,.30); float shw=(K>=2&&K<=4)?1.:.45; float shaft=smoothstep((.055*(1.1-.8*y)+.010)*shw,.018*(1.1-.8*y)*shw,abs(dx)); float wob=(vn1(D*4.+seed*31.)-.5)*.05;
+  if(uBack>.001&&wht<1.){ float pale=smoothstep(.055,.15,lum(cA)); cA=mix(cA,mix(vec3(lum(cA)),cA,.45)*mix(1.85,1.12,pale)+vec3(.0033,.0036,.0041),uBack*(1.-wht)); if(K!=2)cB=mix(cB,mix(vec3(lum(cB)),cB,.5)*1.35+(K==4?vec3(.021,.022,.024):vec3(.001)),uBack); } /* slate back at its real brightness; the shot plays it darker */ float mark=fC.w,nb=fB.w; vec3 alb=cA; float fw=max(fwidth(y0)*1.2,.012); float yt=mix(y,y0,.30); float shw=(K>=2&&K<=4)?1.:.45; float shaft=smoothstep((.055*(1.1-.8*y)+.010)*shw,.018*(1.1-.8*y)*shw,abs(dx)); float wob=(vn1(D*4.+seed*31.)-.5)*.05;
   if(K==0){ // slate feather: soft dusky bars, dark shaft streak, paler blue fringe
     float bar=0.; float b=(1.-yt+wob)*nb; float f=abs(fract(b*.5+.28+.12*seed)-.5)*2.; bar=smoothstep(.52-fw*nb*.5,.62+fw*nb*.5,f)*smoothstep(1.05,.4,D*.8); alb=mix(cA,mix(cB,cA,.30),bar*mark*.62);
     float streak=exp(-dx*dx/(.0016+.012*(1.-y)))*smoothstep(1.,.75,y); alb=mix(alb,cB,streak*.62); float fr=smoothstep(.20,.03,ed); alb=mix(alb,cA*mix(2.3,1.38,uBack)+vec3(.008,.012,.018),fr*.75); }
   else if(K==1){ // breast and belly: shaft spot growing into crisp transverse bars
-    float bar; if(nb<1.5){ float q=(y-.66)/.25,wd=.035+.20*q*q*(1.+mark); bar=smoothstep(wd+.05,wd-.03,abs(dx))*smoothstep(.0,.25,q)*smoothstep(1.06,.86,q+dx*dx*3.)*smoothstep(.02,.30,mark)*step(.62,fract(seed*7.7)+mark*1.3); } /* a drop on the shaft */ else { float b=(mix(y,y0,.12)+wob*.7)*3.6+.12; float f=abs(fract(b)-.5)*2.; float th=mix(.80,.52,mark); bar=smoothstep(th-.10-fw*3.,th+.10+fw*3.,f)*step(y0,.97); bar*=smoothstep(1.2,.85,D); } alb=mix(cA,cB,bar*min(1.,.35+mark)); alb=mix(alb,cB*1.6,shaft*.35*mark); }
+    float bar; if(nb<1.5){ float q=(y-.66)/.25,wd=.03+(.10+.42*mark)*q*q; bar=smoothstep(wd+.05,wd-.03,abs(dx))*smoothstep(.0,.25,q)*smoothstep(1.06,.86,q+dx*dx*3.)*smoothstep(.0,.20,mark)*step(.94-mark*1.15,fract(seed*7.7)); } /* a drop on the shaft */ else { float b=(mix(y,y0,.12)+wob*.7)*3.6+.12; float f=abs(fract(b)-.5)*2.; float th=mix(.80,.52,mark); bar=smoothstep(th-.10-fw*3.,th+.10+fw*3.,f)*step(y0,.97); bar*=smoothstep(1.2,.85,D); } alb=mix(cA,cB,bar*min(1.,.35+mark)); alb=mix(alb,cB*1.6,shaft*.35*mark); }
   else if(K==2){ // primary: dark outer web, pale bars on the inner web, thin pale tip
     float inner=step(0.,dx); float b=(yt+wob*.35)*nb; float f=abs(fract(b)-.5)*2.; float bar=smoothstep(.42,.58,f)*inner*smoothstep(.02,.22,D)*smoothstep(1.03,.80,D)*smoothstep(.86,.66,y0); tb=mix(.38,1.,bar); alb=mix(cA,cA*.55,.35*tx.r*inner); alb*=dx<0.?1.18:1.; alb=mix(alb,back>.5?cB:cA*2.2+vec3(.010,.011,.012),bar*mark*mix(.55,.95,back)); if(back>.5)alb=mix(alb,alb*1.3+vec3(.045,.042,.040),.8); alb=mix(alb,vec3(.13,.125,.12),smoothstep(.07,.0,ed)*mix(.20,.8,smoothstep(.6,.96,y))); }
   else if(K==3){ // secondary, tertial
@@ -77,7 +78,7 @@ void main(){
   else if(K==4){ // rectrix: blue-grey with black bars widening to a subterminal band, pale tip
     float yy=mix(y,y0,.16)+wob*.30; float b=pow(yy,1.12)*nb; float f=abs(fract(b)-.5)*2.; float wdt=mix(.66,.42,yy); float bar=smoothstep(wdt-.08,wdt+.08,1.-f); bar=1.-bar; bar=max(bar,smoothstep(.835,.85,yy)); bar*=1.-smoothstep(.950,.965,yy); if(back>.5)cA=cA*.9+vec3(.09,.075,.055); tb=1.-.70*bar; alb=mix(cA,cB,bar*mark); alb=mix(alb,vec3(.42,.37,.30)*(1.-.3*uBack),smoothstep(.950,.968,yy)); alb*=mix(1.,.86,smoothstep(.4,1.,D)*.6); }
   else if(K==5){ alb=mix(cA,cA*.6,smoothstep(.25,.0,abs(dx))*.35*(1.-.6*wht)); alb=mix(alb,alb*1.35+.004,smoothstep(.25,.05,ed)*.6*(1.-wht)); }
-  else { float b=(mix(y,y0,.15)+wob*.7)*nb+.2; float f=abs(fract(b)-.5)*2.; float bar=smoothstep(.40,.58,f)*step(y0,.94); alb=mix(cA,cB,bar*mark*.85); }
+  else { float b=(mix(y,y0,.15)+wob*.7)*nb+.1+.3*seed; float f=abs(fract(b)-.5)*2.; float bar=smoothstep(.40,.58,f)*step(y0,.94); alb=mix(cA,cB,bar*mark*.85); }
   alb*=mix(.78,1.20,tx.r); if(K>=2&&K<=4)alb=mix(alb,back>.5?vec3(.30,.26,.21):vec3(.022,.018,.016),shaft*.85);else alb=mix(alb,alb*.45,shaft*.5);
   // relief: barb corduroy, raised shaft, and the mean plumage surface so the coat reads as one soft layer
   float det=smoothstep(2.6,.5,ds); vec3 n=N; float soft=K==5?.5:K<2||K==6?.55:.15; n=normalize(mix(N,normalize(vS),soft)); float ribs=(tx.g-.5)*.32*det; n=normalize(n+T*ribs+B*(dx<0.?-1.:1.)*(1.-smoothstep(.0,.10,abs(dx)))*((K>=2&&K<=4)?.25:.10)*det); if(back>.5)n=-n; vec3 ng=back>.5?-N:N;
@@ -85,7 +86,7 @@ void main(){
   // occlusion where the feathers ahead lie over this one, plus a little at the lateral overlaps
   float lo=fD.z; float ao=K==1||K==5?mix(mix(.42,.60,wht),1.,smoothstep(lo-.22,lo+.13,y)):mix(.38,1.,smoothstep(lo-.32,lo+.16,y)); if(K>=2&&K<=4)ao=mix(.55,1.,smoothstep(.05,.4,y))*mix(1.,.72,smoothstep(.45,1.,D)*(dx>0.?1.:0.)*(1.-back)); ao*=mix(.86,1.,smoothstep(1.,.6,D));
   // structural blue: slate keeps its hue under an orange sun
-  vec3 sunC=uSunCol*mix(mix(vec3(.78,1.12,3.0),vec3(.90,1.05,1.9),uBack),vec3(.95,1.03,1.25),K==2&&back>.5?1.:wht); float rnd=fract(px+fA.z*.37); float cs=citySun(vP,rnd),sv=cs>0.?cs*selfVis(vP,ng,rnd,0.):0.; float nl=dot(n,uSunDir); vec3 irr=ambient(vP,n)*uFill; irr=mix(irr,lum(irr)*mix(mix(vec3(.80,1.,1.32),vec3(.94,1.,1.12),uBack),vec3(.98,1.,1.10),uGlow),.72*(1.-wht)); irr*=mix(vec3(1.),vec3(1.06,1.,.90),wht*uBack); irr+=lum(irr)*vec3(1.55,.84,.46)*mix(2.6,.9,wht)*(1.-cs); /* crossing a tower's shadow: bounce from the sunlit facades around, which the coarse volume misses */ irr+=streetGlow(vP,n)*uGlow;
+  vec3 sunC=uSunCol*mix(mix(vec3(.78,1.12,3.0),vec3(.90,1.05,1.9),uBack),vec3(.95,1.03,1.25),K==2&&back>.5?1.:wht); float rnd=fract(px+fA.z*.37); float cs=citySun(vP,rnd),sv=cs>0.?cs*selfVis(vP,ng,rnd,0.):0.; float nl=dot(n,uSunDir); vec3 irr=ambient(vP,n)*uFill; irr=mix(irr,lum(irr)*mix(mix(vec3(.80,1.,1.32),vec3(.95,1.,1.10),uBack),vec3(.98,1.,1.10),uGlow),mix(.72,.90,uBack)*(1.-wht)); irr*=mix(vec3(1.),vec3(1.06,1.,.90),wht*uBack); irr+=lum(irr)*mix(vec3(1.55,.84,.46),vec3(1.12,.94,.84),uBack*(1.-wht))*mix(2.6,.9,wht)*(1.-cs); /* crossing a tower's shadow: bounce from the sunlit facades around, which the coarse volume misses */ irr+=streetGlow(vP,n)*uGlow;
   float wrap=.22; vec3 dif=alb/PI*(irr*ao+sunC*sat((nl+wrap)/(1.+wrap))*sat((dot(ng,uSunDir)+.3)/.35)*sv*mix(ao,1.,.45));
   // light through thin vanes: warm glow, blocked by shafts and by whatever lies on the sunward side
   float thin=fD.w*mix(1.,.10,uTuckF)*(1.-.75*shaft)*mix(1.,.55,smoothstep(.5,.1,y)); float tv=cs>0.?cs*selfVis(vP,-ng,rnd,.004):0.; vec3 tc=pow(max(alb,vec3(.004)),vec3(.62))*vec3(1.,.80,.60); float mu=max(dot(-v,uSunDir),0.); dif+=tc/PI*uSunCol*sat(-dot(ng,uSunDir)*.9+.1)*thin*tv*(.34+.5*pow(mu,6.));
@@ -110,7 +111,7 @@ in vec3 aP2,aN2,aCol; in vec2 aM; uniform mat4 uFootR,uFootL,uFootRP,uFootLP; un
 #ifndef SHADOW
 out vec3 vP,vN,vC,vL; flat out float vM;
 #endif
-vec3 place(float curl,mat4 fr,mat4 fl,vec4 hq,float tp,float nk,vec3 ho,out vec3 n){ vec3 p; if(aM.y>.5){ mat4 f=aM.y<1.5?fr:fl; p=(f*vec4(mix(aP2,position,curl),1.)).xyz; n=mat3(f)*normalize(mix(aN2,normal,curl)); } else { p=position; p.xy*=1.-uTuck*.045*smoothstep(-8.,-5.5,p.z)*smoothstep(9.,6.,p.z)*step(.5,aM.x+1.); vec4 q=headQ(hq,p.z<-13.?-13.:p.z); vec3 J=hub(hq); p=J+qrot(q,p-J)+reach(p.z,nk,ho); n=qrot(q,normal); rump(tp,p,n); } return p*.01; }
+vec3 place(float curl,mat4 fr,mat4 fl,vec4 hq,float tp,float nk,vec3 ho,out vec3 n){ vec3 p; if(aM.y>.5){ mat4 f=aM.y<1.5?fr:fl; p=(f*vec4(mix(aP2,position,curl),1.)).xyz; n=mat3(f)*normalize(mix(aN2,normal,curl)); } else { p=position; p.xy*=1.-uTuck*.045*smoothstep(-8.,-5.5,p.z)*smoothstep(9.,6.,p.z)*step(.5,aM.x+1.); p=loose(p,nk); vec4 q=headQ(hq,p.z<-13.?-13.:p.z); vec3 J=hub(hq); p=J+qrot(q,p-J)+reach(p.z,nk,ho); n=qrot(q,normal); rump(tp,p,n); } return p*.01; }
 void main(){ vec3 n; vec3 p=place(aM.y<1.5?uCurl.x:uCurl.z,uFootR,uFootL,uHead,uTailP.x,uNeck.x,uOff,n); vec4 w=uBody*vec4(p,1.);
   #ifdef SHADOW
   gl_Position=uSunVP*w;

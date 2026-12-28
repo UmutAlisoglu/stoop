@@ -133,7 +133,7 @@ export function buildLive(shot) {
     const EI = [I.ex, I.ey, I.ez]; for (let i = 0; i < 3; i++) { const j = rel[i] - relP[i]; if (h > 0 && Math.abs(j) > .35 + 14 * h) { x[EI[i]] -= j; } relP[i] = rel[i]; } if (h < 0) x[I.ex] = x[I.ey] = x[I.ez] = 0;
     qc.copy(body).multiply(expQ(rel[0] + x[I.ex], rel[1] + x[I.ey], rel[2] + x[I.ez], qb)); putQ(f, P.head, qc); near4(f, P.head, B, P.head); f[P.neck] = x[I.neck];
     // the neck gives way to the bobbing body, and stretches up when sitting; a falcon also pumps its head to judge distance
-    const nb = pr > .5 ? Math.max(0, N(.27, 39) - .25) * 2.2 * Math.sin(t * 9) : 0; va.set(-sway * .9, -(bob + br) * .95 - pitchHead(pitch, pr), -surge * .9); f[P.off] = va.x; f[P.off + 1] = va.y + pr * (.9 + nb * .6); f[P.off + 2] = va.z + pr * (1.1 - nb * .25);
+    const nb = pr > .5 ? Math.max(0, N(.27, 39) - .25) * 2.2 * Math.sin(t * 9) : 0; va.set(-sway * .9, -(bob + br) * .95 - pitchHead(pitch, pr), -surge * .9); f[P.off] = va.x; f[P.off + 1] = va.y + pr * (.9 + nb * .6); f[P.off + 2] = va.z + pr * (2.0 - nb * .25);
     f[P.wind] = Math.max(0, x[I.wind]) + rouse * .55; f[P.tuck] = 1 - smooth(0, .30, o); f[P.o] = o; f[P.v] = v; f[P.t] = t; f[P.roll] = steer; f[P.fluff] = pr + rouse * .5;
     // --- tail works with the beat
     f[P.spread] = Math.max(.02, x[I.spread] + .06 * d(.2) + rouse * .25); f[P.tpitch] = x[I.tpitch] + .085 * d(.15) * lerp(1, 1.6, slow); f[P.ttwist] = x[I.ttwist] + shake * .10; f[P.bend] = x[I.bend] + .25 * d(.5); f[P.droop] = .16 * smooth(.2, 1, f[P.spread]);
