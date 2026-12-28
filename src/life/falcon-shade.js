@@ -52,22 +52,22 @@ float selfVis(vec3 p,vec3 n,float rnd,float push){ vec3 s=(uSelfM*vec4(p+n*.0022
 float citySun(vec3 p,float rnd){ float v=0.; for(int i=0;i<4;i++){ vec3 o=(h31(float(i)*7.3+rnd*31.)-.5)*.5; v+=sunVis1(p+o);} return v*.25; }
 `;
 export const FEATHER_FS = FEATHER + BIRDLIGHT + /* glsl */`
-uniform sampler2DArray uFeath; uniform float uTuckF,uFill,uGlow; flat in vec4 fA,fB,fC,fD; in vec3 vP,vN,vT,vS; in vec2 vX;
+uniform sampler2DArray uFeath; uniform float uTuckF,uFill,uGlow,uBack; flat in vec4 fA,fB,fC,fD; in vec3 vP,vN,vT,vS; in vec2 vX;
 void main(){
   int L=int(fA.x+.5),K=int(fA.y+.5); float px=ign(gl_FragCoord.xy+5.588238*uFrame); vec4 tx=texture(uFeath,vec3(vX.x*.5+.5,vX.y,fA.x)); if(fract(fA.z*5.3)>.14)tx.a=max(tx.a,smoothstep(.03,.07,tx.b)*step(.03,vX.y)); if(tx.a<=max(fract(px+fA.z*.618),.06))discard;
   float dx,D,y0; fcoord(L,vX,dx,D,y0); vec3 v=normalize(uCam-vP); vec3 T=normalize(vT),N=normalize(vN); vec3 B=normalize(cross(N,T))*fA.w; float back=dot(N,v)<0.?1.:0.; float ds=length(uCam-vP);
-  float y=vX.y,ed=tx.b,seed=fA.z; vec3 cA=fB.rgb,cB=fC.rgb; float mark=fC.w,nb=fB.w; vec3 alb=cA; float fw=max(fwidth(y0)*1.2,.012); float yt=mix(y,y0,.30); float shw=(K>=2&&K<=4)?1.:.45; float shaft=smoothstep((.055*(1.1-.8*y)+.010)*shw,.018*(1.1-.8*y)*shw,abs(dx)); float wob=(vn1(D*4.+seed*31.)-.5)*.05;
+  float y=vX.y,ed=tx.b,seed=fA.z; vec3 cA=fB.rgb,cB=fC.rgb; float tb=.6; if(uBack>.001&&K!=1&&K!=6){ cA=mix(cA,cA*2.05+vec3(.003,.004,.006),uBack); if(K!=2)cB=mix(cB,cB*1.35+.001,uBack); } /* slate back at its real brightness; the shot plays it darker */ float mark=fC.w,nb=fB.w; vec3 alb=cA; float fw=max(fwidth(y0)*1.2,.012); float yt=mix(y,y0,.30); float shw=(K>=2&&K<=4)?1.:.45; float shaft=smoothstep((.055*(1.1-.8*y)+.010)*shw,.018*(1.1-.8*y)*shw,abs(dx)); float wob=(vn1(D*4.+seed*31.)-.5)*.05;
   if(K==0){ // slate feather: soft dusky bars, dark shaft streak, paler blue fringe
     float bar=0.; float b=(1.-yt+wob)*nb; float f=abs(fract(b*.5+.28+.12*seed)-.5)*2.; bar=smoothstep(.52-fw*nb*.5,.62+fw*nb*.5,f)*smoothstep(1.05,.4,D*.8); alb=mix(cA,mix(cB,cA,.30),bar*mark*.62);
     float streak=exp(-dx*dx/(.0016+.012*(1.-y)))*smoothstep(1.,.75,y); alb=mix(alb,cB,streak*.62); float fr=smoothstep(.20,.03,ed); alb=mix(alb,cA*2.3+vec3(.008,.012,.018),fr*.75); }
   else if(K==1){ // breast and belly: shaft spot growing into crisp transverse bars
     float bar; if(nb<1.5){ float r=length(vec2(dx*1.7,(y-.80)*3.4)); bar=smoothstep(.30,.18,r)*step(.03,mark)*smoothstep(.0,.35,mark)*step(.35,fract(seed*7.7)+mark); } else { float b=(mix(y,y0,.12)+wob*.7)*3.6+.12; float f=abs(fract(b)-.5)*2.; float th=mix(.80,.52,mark); bar=smoothstep(th-.10-fw*3.,th+.10+fw*3.,f)*step(y0,.97); bar*=smoothstep(1.2,.85,D); } alb=mix(cA,cB,bar*min(1.,.35+mark)); alb=mix(alb,cB*1.6,shaft*.35*mark); }
   else if(K==2){ // primary: dark outer web, pale bars on the inner web, thin pale tip
-    float inner=step(0.,dx); float b=(yt+wob*.35)*nb; float f=abs(fract(b)-.5)*2.; float bar=smoothstep(.42,.58,f)*inner*smoothstep(.02,.22,D)*smoothstep(1.03,.80,D)*smoothstep(.86,.66,y0); alb=mix(cA,cA*.55,.35*tx.r*inner); alb*=dx<0.?1.18:1.; alb=mix(alb,back>.5?cB:cA*2.2+vec3(.010,.011,.012),bar*mark*mix(.55,.95,back)); if(back>.5)alb=mix(alb,alb*1.3+vec3(.045,.042,.040),.8); alb=mix(alb,vec3(.13,.125,.12),smoothstep(.07,.0,ed)*mix(.20,.8,smoothstep(.6,.96,y))); }
+    float inner=step(0.,dx); float b=(yt+wob*.35)*nb; float f=abs(fract(b)-.5)*2.; float bar=smoothstep(.42,.58,f)*inner*smoothstep(.02,.22,D)*smoothstep(1.03,.80,D)*smoothstep(.86,.66,y0); tb=mix(.38,1.,bar); alb=mix(cA,cA*.55,.35*tx.r*inner); alb*=dx<0.?1.18:1.; alb=mix(alb,back>.5?cB:cA*2.2+vec3(.010,.011,.012),bar*mark*mix(.55,.95,back)); if(back>.5)alb=mix(alb,alb*1.3+vec3(.045,.042,.040),.8); alb=mix(alb,vec3(.13,.125,.12),smoothstep(.07,.0,ed)*mix(.20,.8,smoothstep(.6,.96,y))); }
   else if(K==3){ // secondary, tertial
-    float b=(yt+wob*.4)*nb; float f=abs(fract(b+.1)-.5)*2.; float bar=smoothstep(.40,.62,f)*smoothstep(1.05,.75,D*(dx<0.?.8:1.)); alb=mix(cA,cB,bar*mark*.62); if(back>.5)alb=mix(vec3(.23,.21,.19),vec3(.055,.052,.052),bar); alb=mix(alb,cA*1.5+.008,smoothstep(.10,.02,ed)*mix(.25,.8,smoothstep(.6,.95,y))); }
+    float b=(yt+wob*.4)*nb; float f=abs(fract(b+.1)-.5)*2.; float bar=smoothstep(.40,.62,f)*smoothstep(1.05,.75,D*(dx<0.?.8:1.)); tb=1.-.62*bar; alb=mix(cA,cB,bar*mark*.62); if(back>.5)alb=mix(vec3(.23,.21,.19),vec3(.055,.052,.052),bar); alb=mix(alb,cA*1.5+.008,smoothstep(.10,.02,ed)*mix(.25,.8,smoothstep(.6,.95,y))); }
   else if(K==4){ // rectrix: blue-grey with black bars widening to a subterminal band, pale tip
-    float yy=mix(y,y0,.16)+wob*.30; float b=pow(yy,1.12)*nb; float f=abs(fract(b)-.5)*2.; float wdt=mix(.66,.42,yy); float bar=smoothstep(wdt-.08,wdt+.08,1.-f); bar=1.-bar; bar=max(bar,smoothstep(.835,.85,yy)); bar*=1.-smoothstep(.950,.965,yy); if(back>.5)cA=cA*.9+vec3(.09,.075,.055); alb=mix(cA,cB,bar*mark); alb=mix(alb,vec3(.42,.37,.30),smoothstep(.950,.968,yy)); alb*=mix(1.,.86,smoothstep(.4,1.,D)*.6); }
+    float yy=mix(y,y0,.16)+wob*.30; float b=pow(yy,1.12)*nb; float f=abs(fract(b)-.5)*2.; float wdt=mix(.66,.42,yy); float bar=smoothstep(wdt-.08,wdt+.08,1.-f); bar=1.-bar; bar=max(bar,smoothstep(.835,.85,yy)); bar*=1.-smoothstep(.950,.965,yy); if(back>.5)cA=cA*.9+vec3(.09,.075,.055); tb=1.-.70*bar; alb=mix(cA,cB,bar*mark); alb=mix(alb,vec3(.42,.37,.30),smoothstep(.950,.968,yy)); alb*=mix(1.,.86,smoothstep(.4,1.,D)*.6); }
   else if(K==5){ alb=mix(cA,cA*.6,smoothstep(.25,.0,abs(dx))*.35); alb=mix(alb,alb*1.35+.004,smoothstep(.25,.05,ed)*.5); }
   else { float b=(mix(y,y0,.15)+wob*.7)*nb+.2; float f=abs(fract(b)-.5)*2.; float bar=smoothstep(.40,.58,f)*step(y0,.94); alb=mix(cA,cB,bar*mark*.85); }
   alb*=mix(.78,1.20,tx.r); if(K>=2&&K<=4)alb=mix(alb,back>.5?vec3(.30,.26,.21):vec3(.022,.018,.016),shaft*.85);else alb=mix(alb,alb*.45,shaft*.5);
@@ -85,6 +85,14 @@ void main(){
   // keratin sheen along the barbs and a downy rim that lights up against the sun
   float nv=max(dot(n,v),.0); float rough=(K>=2&&K<=4)?.50:.66; float gl=K==5?.03:K==1||K==6?.15:(K>=2&&K<=4)?.055:.05; vec3 sp=min(sunSpec(n,v,vec3(.04),rough,nl),vec3(1.2,.9,.6))*sv*gl*ao; vec3 eb=envBRDF(vec3(.04),rough,max(nv,.05)); sp+=ambient(vP,normalize(reflect(-v,n)+n*.6))/PI*eb*ao*(K==5?.08:K==1||K==6?.6:.11);
   float rim=pow(1.-nv,3.2); sp+=(alb*.8+(K==5?.035:.055))*uSunCol*rim*(.02+.75*pow(mu,3.))*max(cs*mix(.25,1.,sv),.22*uGlow)*ao*.35; sp+=(alb*.6+.006)*irr/PI*rim*.6*ao;
+  if(uBack>.001){ /* the live bird is seen from behind for hours, against the sun or a dark wall: it must keep its shape. 0 in the shot */
+    float fl=(K>=2&&K<=4)?1.:0., up=.5+.5*n.y; vec3 sk=sky(normalize(n+vec3(0.,.55,0.)),7.)*vec3(.86,.97,1.08);
+    dif+=alb*sk*(.10+.42*up*up)*mix(ao,1.,.25)*uBack; /* the strip of open sky between the roofs, still there when the wing stands on edge */
+    vec3 rd=reflect(-v,n); sp+=sky(normalize(rd+vec3(0.,.35,0.)),6.)*pow(1.-nv,3.)*.055*ao*uBack; /* sheen of the sky at grazing angles draws the outline */
+    float open=smoothstep(.34,.72,y)*(1.-.8*uTuckF), bk=pow(mu,2.5)*max(cs,.25*uGlow), lit=max(max(sv,tv),.35*uGlow), fr=smoothstep(.16,.02,ed)*(1.-shaft)*smoothstep(.50,.98,y);
+    dif+=vec3(1.,.86,.70)*uSunCol*fl*fD.w*bk*lit*open*tb*.0125*(1.-.8*shaft)*(1.-.45*smoothstep(.35,.9,D)*step(0.,dx))*uBack; /* single vanes let the low sun through, barred; quills, coverts and overlaps do not */
+    float end=pow(sat(dot(n,normalize(uSunDir*vec3(1.,0.,1.)))*.7+.3),2.); dif+=alb*uSunCol*.085*end*mix(.35,1.,uGlow)*ao*uBack; /* the bright end of the street, also where the sun itself is hidden */
+    sp+=uSunCol*bk*max(max(sv,tv),.10*uGlow)*(fr*mix(.012,.022,fl)+mix(.022,.07,fl)*pow(1.-nv,4.)*(.2+.8*ao))*vec3(.92,.96,1.08)*uBack; /* grazing light on the vane tips and along the leading edge */ }
   emitG(dif+sp,n,.75,0.,vec3(0),1.); }`;
 
 // ------------------------------------------------ solid parts
