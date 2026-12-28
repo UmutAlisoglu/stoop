@@ -73,7 +73,7 @@ void main(){
   if(g<.995){ float Fs; vec3 f1; { float gz=graze(N,n); if(litShare>.002){ float want=gz*max(dot(n,uSunDir),0.)+litShare; n=normalize(n+lt*litShare); gz=want/max(dot(n,uSunDir),1e-3); } gSun*=gz; } rough=clamp(sqrt(rough*rough+min(.18,dist*.0006)*.4),.04,1.); c=shadeSolid(P,N,n,alb,rough,metal,ao,rnd,f1,Fs)*(1.-g); fb=wet?vec3(0.):f1*(1.-g); F=wet?0.:Fs*(1.-g); if(wet)c-=f1; }
   /* one traced ray for the window or the puddle */
   if(g>.005||wet){ vec3 rn=wet?n:gn,r=reflect(rd,rn),sp; float ht,rr=wet?rough:gr; if(wet)r.y=abs(r.y)+.01;
-    if(dist<uKit.z*(.9+.1*rn2))sp=traceRefl(P,vN,normalize(r),rr,.0012,ht); else { sp=sky(normalize(vec3(r.x,abs(r.y)*.8+.03,r.z)),2.)*mix(.35,1.,smoothstep(10.,190.,P.y+r.y*150.)); sp=mix(vec3(lum(sp)),sp,.8); }
+    /* beyond the range of the rays only the sky, darker near the ground. The change is gradual: a cut would show as a grainy ring */ float fk=smoothstep(.6,1.,dist/uKit.z); if(fk<1.)sp=traceRefl(P,vN,normalize(r),rr,.0012,ht); if(fk>0.){ vec3 s2=sky(normalize(vec3(r.x,abs(r.y)*.8+.03,r.z)),2.)*mix(.35,1.,smoothstep(10.,190.,P.y+r.y*150.)); s2=mix(vec3(lum(s2)),s2,.8); sp=fk<1.?mix(sp,s2,fk):s2; }
     if(wet){ vec3 eb=envBRDF(vec3(.04),rough,max(dot(n,-rd),.03)); fb=sp*eb; c+=fb; F=lum(eb); }
     else { vec3 f=sp*gF,a=gb*(1.-gF)+f; float nl=dot(gn,uSunDir),sv=dot(vN,uSunDir)>-.01?sunVis1(P+vN*.3):0.; a+=sunSpec(gn,-rd,gf0,gr,nl)*sv; a+=gd*vec3(.10,.095,.085)*(ambient(P,vN)+uSunCol*max(nl,0.)*sv+glassCaustics(P,vN))/PI*.8; c+=a*g; fb+=f*g; F+=lum(gF)*step(gr,.4)*g; if(g>.5){ n=gn; rough=gr; } } }
   emitG(c,n,rough,F,fb,0.); }`;
