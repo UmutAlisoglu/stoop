@@ -88,13 +88,17 @@ uniform int uBounces;
 /* no rays (lowest quality): a street wall as bright as the light around it below the skyline, the sky above */
 vec3 traceRefl(vec3 p,vec3 n,vec3 rd,float rough,float px,out float hitT){ hitT=60.; vec3 h=p+rd*28.; float up=smoothstep(.0,.55,rd.y+(p.y-60.)*.0022); vec3 w=vec3(.13,.115,.10)*volIrr1(max(h,vec3(-1e5,2.,-1e5)),-rd)/PI+vec3(1.,.62,.32)*.05*smoothstep(-.35,.05,rd.y); return mix(w,sky(normalize(vec3(rd.x,max(rd.y,.02),rd.z)),max(rough*8.,1.)),up)+uSunCol*vec3(1.,.80,.58)*hgS(dot(rd,uSunDir))*.05*up; }
 #else
+/* a material can say when a second bounce is worth it: defines.SECOND = 'rough<.1' (used by damp road and car paint) */
+#ifndef SECOND
+#define SECOND true
+#endif
 vec3 traceRefl(vec3 p,vec3 n,vec3 rd,float rough,float px,out float hitT){
   float t=1e5; int id=traceBoxes(p+n*.05,rd,t); hitT=t;
   float tg=rd.y<-1e-4?-p.y/rd.y:1e6; bool wall=id>=0&&t<tg; if(!wall){ t=tg; if(tg<1e5)hitT=tg; else return sky(rd,max(rough*8.,0.)); }
   vec3 hp=p+rd*t,hn=wall?boxNormal(hp,id):vec3(0,1,0),irr=ambient1(hp,hn),c; float sv=sunVis1(hp+hn*.6);
   if(!wall)c=groundRefl(hp,irr,sv);
   else{ float st=BOXA(id).w; vec3 rr=reflect(rd,hn),sec;
-    /* what a mirrored glass building mirrors itself is only worth a ray when that building is near: decided per building, so no line shows */ if(st<.5&&uBounces>1&&distance(BOXA(id).xz,uCam.xz)<650.){ vec2 q=(abs(hn.x)>.5?hp.zy:hp.xy)/vec2(1.5,3.9); vec2 w=h22(floor(q)+BOXB(id).w*31.)-.5+(fract(q)-.5)*.9; rr=normalize(rr+(abs(hn.x)>.5?vec3(0,w.y,w.x):vec3(w.x,w.y,0))*.007);
+    /* what a mirrored glass building mirrors itself is only worth a ray when that building is near: decided per building, so no line shows */ if(st<.5&&uBounces>1&&(SECOND)&&distance(BOXA(id).xz,uCam.xz)<650.){ vec2 q=(abs(hn.x)>.5?hp.zy:hp.xy)/vec2(1.5,3.9); vec2 w=h22(floor(q)+BOXB(id).w*31.)-.5+(fract(q)-.5)*.9; rr=normalize(rr+(abs(hn.x)>.5?vec3(0,w.y,w.x):vec3(w.x,w.y,0))*.007);
       float t2=1e5; int i2=traceBoxes(hp+hn*.08,rr,t2); float g2=rr.y<-1e-4?-hp.y/rr.y:1e6; bool w2=i2>=0&&t2<g2; t2=min(t2,g2);
       if(t2<1e5){ vec3 h2=hp+rr*t2,n2=w2?boxNormal(h2,i2):vec3(0,1,0),ir2=ambient1(h2,n2);
         if(w2){ bool gl=BOXA(i2).w<.5; sec=(gl?vec3(.10,.115,.13):vec3(.36,.31,.25))*ir2/PI+vec3(1.,.62,.32)*.035; if(gl)sec+=(.16+.62*smoothstep(-.1,.9,-rr.z))*sky(normalize(vec3(-rr.x*.3,abs(rr.y)*.35+.05,rr.z)),4.)*smoothstep(-10.,190.,h2.y); }
