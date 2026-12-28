@@ -7,7 +7,6 @@ import { buildPeople } from './street-people.js';
 import { buildSigns, signKind } from './street-signs.js';
 import { buildProps, makeKinds, Lamps } from './street-props.js';
 import { furnish } from './street-furniture.js';
-import { buildBehind } from './street-far.js';
 import { Streets } from './street-stream.js';
 import { BLOCK, COL } from './street-grid.js';
 
@@ -17,8 +16,8 @@ import { BLOCK, COL } from './street-grid.js';
 export function buildStreet(renderer, city) {
   const game = new URLSearchParams(location.search).has('game'), group = new THREE.Group(), fxg = new THREE.Group(), emit = [], steam = [], tdepth = { value: null }, lamps = new Lamps(), lit = [];
   const streets = new Streets(city.solids), ground = buildGround(group), K = makeKinds(group, city, lamps), sign = signKind(group);
-  const traffic = buildTraffic(group, fxg, tdepth, streets, game), people = buildPeople(group, traffic.fx.shade, streets, game), signs = buildSigns(group, city, lit, lamps, rng(808), sign), behind = buildBehind(group, city);
-  const props = buildProps(group, K, traffic.fx.glow, city, emit, steam, lamps, signs, [...signs.fronts, ...behind], game), extra = furnish(streets, K, sign, group, city); signs.flush(); group.add(lamps.mesh());
+  const traffic = buildTraffic(group, fxg, tdepth, streets, game), people = buildPeople(group, traffic.fx.shade, streets, game), signs = buildSigns(group, city, lit, lamps, rng(808), sign);
+  const props = buildProps(group, K, traffic.fx.glow, city, emit, steam, lamps, signs, signs.fronts, game), extra = furnish(streets, K, sign, group, city); signs.flush(); group.add(lamps.mesh());
   emit.push(...lit); for (const z of [-240, -120, 0, -360]) emit.push({ p: [0, 3, z], r: 7, c: [.42, .17, .07] }); // lamps first: the irradiance volume only keeps the first 24
   emit.push(...extra.emit); steam.push(...extra.steam);
   // the pavement of a block between two side streets, near and far version

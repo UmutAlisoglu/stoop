@@ -135,9 +135,10 @@ void main(){ vec3 n=normalize(vN),rd=normalize(vP-uCam); if(!gl_FrontFacing)n=-n
 const BN = Object.keys(BODY), HN = Object.keys(HEAD), B = Object.fromEntries(BN.map((n, i) => [n, i])), H = Object.fromEntries(HN.map((n, i) => [n, i]));
 // which body, head and item stand for each figure of the shot
 const CAST = [['overcoat', 'part', 'case'], ['longcoat', 'long', 'tote'], ['puffer', 'beanie', 'none'], ['hoodie', 'hood', 'pack'], ['bomber', 'short', 'pack'], ['trench', 'bun', 'tote'], ['parka', 'cap', 'none'], ['overcoat', 'short', 'brolly'], ['puffer', 'long', 'phone']];
-const mod = (a, n) => ((a % n) + n) % n, NEAR = 14, MID = 38, FAR = 90, GONE = 420;
+const mod = (a, n) => ((a % n) + n) % n, GONE = 420;
 
 export function buildPeople(group, shadeKind, streets, game) {
+  const NEAR = game ? 14 : 16, MID = game ? 38 : 44, FAR = game ? 90 : 105; // the shot keeps the distances it was made with
   const m_ = (n, v) => mat(PVS, noisy(PFS), { name: 'ped-' + n, side: THREE.DoubleSide, uniforms: { uV: { value: new THREE.Vector4(...v) }, uGlow, uNz } }), two = (n, g0, g1, m, c0, c1, far) => new Kind(group, 'ped-' + n, [{ geo: g0, mat: m, to: NEAR, cap: c0 }, { geo: g1, mat: m, to: MID, cap: c1 }, ...(far ? [far] : [])], 1.3, .95);
   const body = BN.map((n) => { const o = BODY[n]; return two(n, bodyGeo(n, 1), bodyGeo(n, .5), m_(n, [o.puff ? 1 : n === 'bomber' ? 2 : 0, o.lapel || 0, o.hem, o.fem || 0]), 26, 110); }), head = HN.map((n) => two(n, headGeo(n, 1), headGeo(n, .5), m_(n, [0, 0, HEAD[n].age ? 2 : 1, HEAD[n].fem || 0]), 26, 110)); const cm = m_('carry', [0, 0, 0, 0]), carry = two('carry', carryGeo(1), carryGeo(.5), cm, 60, 260, { geo: carryGeo(.3), mat: cm, to: FAR, cap: 260 });
   // from fifty metres on three silhouettes will do, and further out a few dozen triangles
