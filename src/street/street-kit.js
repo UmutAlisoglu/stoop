@@ -16,6 +16,9 @@ float fz(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*nz(p);p=mat2(1.6,1.2,
 export const noisy = (s) => NOISE + s.replace(/\bvn2\(/g, 'nz(').replace(/\bfbm2\(/g, 'fz(');
 // shadeSolid() without the window-shaped light patches: those start 6 m up, so for anything on the street they are dead code
 export const low = (shade) => shade.replace('glassCaustics(p,n)', 'vec3(0)');
+// Reflections on the street: what is mirrored in a mirrored building is followed only on surfaces smooth enough to show it (puddles, glass, chrome).
+// On damp asphalt and drops it was a fifth of the whole road
+export const calm = (m) => { const f = m.fragmentShader, s = f.replace('if(st<.5&&uBounces>1)', 'if(st<.5&&uBounces>1&&rough<.10)'); if (s === f) console.warn('street: traceRefl has changed, calm() does nothing'); m.fragmentShader = s; return m; };
 export const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 export const mix = (a, b, t) => a + (b - a) * t;
 
@@ -56,6 +59,9 @@ export class Pool {
     const m = this.m = new THREE.InstancedMesh(g, mat, cap); this.M = m.instanceMatrix; for (const a of [this.M, this.I, this.T]) { a.setUsage(THREE.DynamicDrawUsage); a.updateRanges = [{ start: 0, count: 0 }]; a.clearUpdateRanges = keep; } m.frustumCulled = false; m.userData.dynamic = true; m.name = name; m.renderOrder = order; m.count = 0; m.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5); group.add(m); pools.push(this); }
   put(A, o, S) { const q = this.n++, M = this.M.array, c = A[o + 3], n = A[o + 4], sx = A[o + 5] * S[0], sz = A[o + 7] * S[2]; let k = q * 16; M[k] = c * sx; M[k + 1] = 0; M[k + 2] = -n * sx; M[k + 3] = 0; M[k + 4] = 0; M[k + 5] = A[o + 6] * S[1]; M[k + 6] = 0; M[k + 7] = 0; M[k + 8] = n * sz; M[k + 9] = 0; M[k + 10] = c * sz; M[k + 11] = 0; M[k + 12] = A[o]; M[k + 13] = A[o + 1]; M[k + 14] = A[o + 2]; M[k + 15] = 1;
     k = q * 4; const I = this.I.array, T = this.T.array; I[k] = A[o + 8]; I[k + 1] = A[o + 9]; I[k + 2] = A[o + 10]; I[k + 3] = A[o + 11]; T[k] = A[o + 12]; T[k + 1] = A[o + 13]; T[k + 2] = A[o + 14]; T[k + 3] = A[o + 15]; }
+  // finished instances, made by the same put()
+  bake(A, n) { const q = Object.create(Object.getPrototypeOf(this)); q.n = 0; q.M = { array: new Float32Array(n * 16) }; q.I = { array: new Float32Array(n * 4) }; q.T = { array: new Float32Array(n * 4) }; for (let i = 0; i < n; i++) q.put(A, i * REC, ONE); return q; }
+  copy(c) { const n = this.n; this.M.array.set(c.M, n * 16); this.I.array.set(c.I, n * 4); this.T.array.set(c.T, n * 4); this.n = n + c.n; }
   end() { const n = this.n; this.m.count = n; if (!n) return; this.up(this.M, n * 16); this.up(this.I, n * 4); this.up(this.T, n * 4); }
   up(a, c) { const r = a.updateRanges[0]; r.start = 0; r.count = c; a.needsUpdate = true; } // one range for good: three would make a new list every frame
 }
@@ -63,7 +69,16 @@ export class Kind {
   // levels: [{ geo, mat, to, cap } or { pool, to, scale }] nearest first, `to` = switch distance in metres at a 57 degree lens. r cull radius, h height of its centre
   constructor(group, name, levels, r = 3, h = 1, order = 0) { this.name = name; this.r = r; this.h = h; this.L = levels.map((l, i) => ({ p: l.pool || new Pool(group, l.geo, l.mat, l.cap || 256, name + i, order), t2: (l.to ?? 1e9) ** 2, s: l.scale || ONE })); this.far = levels[levels.length - 1].to ?? 1e9; }
   put(A, o) { const x = A[o], y = A[o + 1], z = A[o + 2], dx = x - E.x, dy = y - E.y, dz = z - E.z, d2 = (dx * dx + dy * dy + dz * dz) * E.k2, L = this.L, nl = L.length; let l = 0; while (l < nl && d2 > L[l].t2) l++; if (l === nl) return -1; if (!sphereIn(x, y + this.h, z, this.r + Math.sqrt(d2) * .01)) return -1; while (l < nl && L[l].p.n >= L[l].p.cap) l++; if (l === nl) return -1; L[l].p.put(A, o, L[l].s); return l; }
+  // Things that never move are kept in groups of neighbours. A group that is wholly in the picture and wholly within one level of detail
+  // is copied into the pool as it is, one that is out of sight is passed over. Only what lies on a border is looked at one by one
+  many(l) { const C = l.C || group(l, this.L[0].p), k = Math.sqrt(E.k2), L = this.L, nl = L.length, r1 = this.r; for (let i = 0; i < C.length; i++) { const c = C[i], dx = c.x - E.x, dy = c.y - E.y, dz = c.z - E.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz), a = (d - c.r) * k, b = (d + c.r) * k; let e = 0; if (a > 0) while (e < nl && a * a > L[e].t2) e++; if (e === nl) continue;
+      const w = where(c.x, c.y + this.h, c.z, c.r + r1 + d * .01); if (w < 0) continue; const p = L[e].p; if (w > 0 && b * b <= L[e].t2 && p.n + c.n <= p.cap) { p.copy(c); continue; } for (let o = c.o, m = o + c.n * REC; o < m; o += REC) this.put(l.A, o); } }
 }
+// -1 a ball is outside the picture, 1 inside, 0 on its edge
+const where = (x, y, z, r) => { let e = 1; for (let i = 0; i < 24; i += 4) { const d = P6[i] * x + P6[i + 1] * y + P6[i + 2] * z + P6[i + 3]; if (d < -r) return -1; if (d < r) e = 0; } return e; };
+function group(l, pool) { const A = l.A, n = l.n, C = l.C = []; if (!n) return C; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < n; i++) { const x = A[i * REC], z = A[i * REC + 2]; x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+  const u = x1 - x0 > z1 - z0 ? 0 : 2, len = Math.max(x1 - x0, z1 - z0), m = n < 5 || len < 30 ? 1 : 4, lo = u ? z0 : x0, bin = (i) => Math.min(m - 1, Math.floor((A[i * REC + u] - lo) / (len + .01) * m)); if (m > 1) { const id = Array.from({ length: n }, (_, i) => i).sort((a, b) => bin(a) - bin(b) || a - b), B = A.slice(0, n * REC); id.forEach((q, i) => A.set(B.subarray(q * REC, q * REC + REC), i * REC)); }
+  const F = pool.bake(A, n); for (let i = 0; i < n;) { let j = i; const b = bin(i); let ax = 1e9, bx = -1e9, ay = 1e9, by = -1e9, az = 1e9, bz = -1e9; while (j < n && bin(j) === b) { const o = j * REC, x = A[o], y = A[o + 1], z = A[o + 2]; ax = Math.min(ax, x); bx = Math.max(bx, x); ay = Math.min(ay, y); by = Math.max(by, y); az = Math.min(az, z); bz = Math.max(bz, z); j++; } C.push({ o: i * REC, n: j - i, x: (ax + bx) / 2, y: (ay + by) / 2, z: (az + bz) / 2, r: Math.hypot(bx - ax, by - ay, bz - az) / 2, M: F.M.array.subarray(i * 16, j * 16), I: F.I.array.subarray(i * 4, j * 4), T: F.T.array.subarray(i * 4, j * 4) }); i = j; } return C; }
 export const record = (A, o, x, y, z, ry, I, T, sx = 1, sy = sx, sz = sx) => { A[o] = x; A[o + 1] = y; A[o + 2] = z; A[o + 3] = Math.cos(ry); A[o + 4] = Math.sin(ry); A[o + 5] = sx; A[o + 6] = sy; A[o + 7] = sz; A[o + 8] = I[0]; A[o + 9] = I[1]; A[o + 10] = I[2]; A[o + 11] = I[3]; A[o + 12] = T[0]; A[o + 13] = T[1]; A[o + 14] = T[2]; A[o + 15] = T[3]; };
 
 // a fixed cast: everything the shot placed by hand along the main street

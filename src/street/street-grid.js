@@ -26,11 +26,11 @@ uniform vec2 uGlow;
 /* shop window n along a wall: colour and strength */
 vec3 shopCol(vec2 id){ vec3 q=h32(id*1.37+11.); float on=step(q.x,.72); return on*(.45+.75*q.y)*(q.z<.55?vec3(1.,.78,.50):q.z<.72?vec3(1.,.60,.32):q.z<.90?vec3(.92,.96,1.):vec3(1.,.40,.24)); }
 vec3 lampSum(float t,float v,float y,float a,float dl,float n,float side,vec3 nl){ float i0=floor((t-a)/dl); vec3 s=vec3(0); for(int i=-1;i<3;i++){ float q=i0+float(i); if(q<0.||q>n-1.)continue; vec3 l=vec3((mod(q,2.)<.5?1.:-1.)*side-v,${f(LAMP_H)}-y,a+q*dl-t); float d2=dot(l,l); s+=vec3(max(dot(l,nl),0.)*1.25+.10*sqrt(d2))*l.y*${f(LAMP_H * LAMP_H)}/(d2*d2+6.); } return s; }
-vec3 streetGlow(vec3 p,vec3 n){ if(uGlow.x<=0.||p.y>11.)return vec3(0); gridAt(p.xz); float as=abs(gS),ac=abs(gC); vec3 c=vec3(0);
-  if(as<gH+.3&&gK!=0.){ float t=gC<0.?-gC:${f(BLOCK)}-gC,sd=gS>0.?1.:-1.; c+=${`vec3(${LAMP_COL.join(',')})`}*lampSum(t,gS,p.y,${f(LAMP_Z.a)},${f(LAMP_Z.d)},${f(LAMP_Z.n)},${f(SIDE_WALK + .55 - LAMP_ARM)},vec3(n.x,n.y,-n.z))*uGlow.x;
-    float u=p.z/6.4,w=gH-as; if(ac>15.&&w<6.5){ vec2 fr=vec2(floor(u),fract(u)); float e=min(1.,w*.35),k=smoothstep(0.,.05+.2*e,fr.y)*smoothstep(1.,.95-.2*e,fr.y); float fc=.30+max(n.x*sd,0.)*.9+.35*max(n.y,0.); c+=shopCol(vec2(fr.x,gK*2.+sd))*k*fc*uGlow.y*(.6+w)/(1.1+w*w*.9)*smoothstep(4.6,2.2,p.y)*smoothstep(6.5,3.5,w); } }
-  else if(ac<${f(HALF + .3)}&&(gK!=0.||as>gH+1.)){ float t=mod(p.x,${f(COL)}),sd=gC>0.?1.:-1.; c+=${`vec3(${LAMP_COL.join(',')})`}*lampSum(t,gC,p.y,${f(LAMP_X.a)},${f(LAMP_X.d)},${f(LAMP_X.n)},${f(WALK + .55 - LAMP_ARM)},vec3(n.z,n.y,n.x))*uGlow.x;
-    float u=p.x/6.4,w=${f(HALF)}-ac; if(as>gH+1.&&w<6.5){ vec2 fr=vec2(floor(u),fract(u)); float e=min(1.,w*.35),k=smoothstep(0.,.05+.2*e,fr.y)*smoothstep(1.,.95-.2*e,fr.y); float fc=.30+max(n.z*sd,0.)*.9+.35*max(n.y,0.); c+=shopCol(vec2(fr.x,gZ*2.+sd+301.))*k*fc*uGlow.y*(.6+w)/(1.1+w*w*.9)*smoothstep(4.6,2.2,p.y)*smoothstep(6.5,3.5,w); } }
+/* one path for both kinds of street: v across it, t along it, m the normal in those directions. Written twice, it was the dearest part of the road */
+vec3 streetGlow(vec3 p,vec3 n){ if(uGlow.x<=0.||p.y>11.)return vec3(0); gridAt(p.xz); float as=abs(gS),ac=abs(gC); bool S=as<gH+.3&&gK!=0.; if(!S&&(ac>=${f(HALF + .3)}||(gK==0.&&as<=gH+1.)))return vec3(0);
+  float v=S?gS:gC,t=S?(gC<0.?-gC:${f(BLOCK)}-gC):mod(p.x,${f(COL)}),sd=v>0.?1.:-1.; vec3 m=S?vec3(n.x,n.y,-n.z):n.zyx; vec4 L=S?vec4(${f(LAMP_Z.a)},${f(LAMP_Z.d)},${f(LAMP_Z.n)},${f(SIDE_WALK + .55 - LAMP_ARM)}):vec4(${f(LAMP_X.a)},${f(LAMP_X.d)},${f(LAMP_X.n)},${f(WALK + .55 - LAMP_ARM)});
+  vec3 c=${`vec3(${LAMP_COL.join(',')})`}*lampSum(t,v,p.y,L.x,L.y,L.z,L.w,m)*uGlow.x; float u=(S?p.z:p.x)/6.4,w=(S?gH:${f(HALF)})-abs(v);
+  if(w<6.5&&(S?ac>15.:as>gH+1.)){ vec2 fr=vec2(floor(u),fract(u)); float e=min(1.,w*.35),k=smoothstep(0.,.05+.2*e,fr.y)*smoothstep(1.,.95-.2*e,fr.y); float fc=.30+max(m.x*sd,0.)*.9+.35*max(n.y,0.); c+=shopCol(vec2(fr.x,S?gK*2.+sd:gZ*2.+sd+301.))*k*fc*uGlow.y*(.6+w)/(1.1+w*w*.9)*smoothstep(4.6,2.2,p.y)*smoothstep(6.5,3.5,w); }
   return c; }
 `;
 export const uGlow = { value: { x: 3.5, y: 2.5, isVector2: true } }; // strength of lamps and shop windows. The bounce light carries the same lamps and adds about a tenth on the pavement, which is taken off here

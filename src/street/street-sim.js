@@ -5,7 +5,7 @@ import { BLOCK, COL, HALF, WALK, SIDE_HALF, SIDE_WALK, LANE_X, LANE_S, STOP_Z, s
 // always alive, nothing has to be spawned in front of a fast bird, and the cost never changes. The state depends on time alone:
 // the simulation runs in fixed steps from a fixed start, and going back in time replays it.
 export const KT = 4, JT = 4, LX = KT * COL, LZ = JT * BLOCK, DT = 1 / 20;
-const mod = (a, n) => ((a % n) + n) % n;
+const mod = (a, n) => (a >= 0 ? (a < n ? a : a % n) : a >= -n ? (a + n) % n : ((a % n) + n) % n); // nearly always inside the period already, and % on fractions is slow
 
 // ------------------------------------------------------------------ signals: x green 0-31, z green 36-66, amber 3 s, then all red
 export const CYCLE = 72; const OFF = [0, 2.4, -1.6, 1.2, -2.8, .8, 2.0, -.8, 1.6, -2.2, 2.8, -.4, -1.2, .4, -2.6, 2.2];
