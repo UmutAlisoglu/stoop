@@ -64,7 +64,7 @@ export function buildTraffic(group, fxg, td, streets, game) {
       const col = PAINT[e]; A[0] = x; A[2] = z; A[3] = HC[i]; A[4] = HS[i]; A[8] = col[0]; A[9] = col[1]; A[10] = col[2]; A[11] = JOB[e]; A[12] = (sim.x[i] - sim.px[i]) / DT; A[13] = (sim.z[i] - sim.pz[i]) / DT; A[14] = br + 2 * (sim.blink[i] || 1); A[15] = SEED[e]; draw(ty, sim.cab[i], 1, 1, br); } };
 
   // ---- parked cars belong to the furniture of a street segment
-  const parked = streets.use({ far: 900, put(q, o) { for (let i = 0; i < REC; i++) A[i] = q[o + i]; A[12] = A[13] = 0; A[14] = q[o + 12] + 2 * q[o + 13]; draw(q[o + 5] | 0, q[o + 6] | 0, q[o + 13] > 1 ? 1 : 0, 0, q[o + 12] > .5 ? 1 : 0); } });
+  const parked = streets.use({ far: 900, put(q, o) { for (let i = 0; i < REC; i++) A[i] = q[o + i]; A[12] = A[13] = 0; A[14] = q[o + 12] + 2 * (q[o + 13] > 1 ? q[o + 13] : 6); draw(q[o + 5] | 0, q[o + 6] | 0, q[o + 13] > 1 ? 1 : 0, 0, q[o + 12] > .5 ? 1 : 0); } });
   streets.gen.push((slot, s, r) => { if (s.ax === 'z' && s.k === 0) return; const O = { col: YEL, kind: 0, cab: 0 };
     const park = (a0, a1, pos) => { let a = a0 + r() * 3; while (a < a1 - 5) { if (r() < .17) { a += 4 + r() * 6; continue; } const q = r(), ty = q < .30 ? 0 : q < .60 ? 1 : q < .70 ? 2 : q < .86 ? 3 : q < .95 ? VAN : BOX, L = TT[ty].L; if (a + L > a1) break; const h = r(), cab = ty < CABS && r() < .06, hz = (ty === VAN || ty === BOX) && r() < .4; H1[0] = h; look(ty, cab, O); pos(a + L / 2, (r() - .5) * .16, (r() - .5) * .03, ty, h, O, hz ? 4 : 1); a += L + .7 + r() * 1.3; } };
     const rec = (x, z, ry, ty, h, o, code) => slot.add(parked, x, 0, z, ry, [...o.col, o.kind], [0, code, 0, h], ty, o.cab ? 1 : 0, 0);
@@ -77,7 +77,7 @@ export function buildTraffic(group, fxg, td, streets, game) {
       if (c.sim >= 0 && !main.hold[c.sim]) { const i = c.sim, a = main.a; x = main.px[i] + (main.x[i] - main.px[i]) * a + c.dx; z = main.pz[i] + (main.z[i] - main.pz[i]) * a; vx = (main.x[i] - main.px[i]) / DT; vz = (main.z[i] - main.pz[i]) / DT; const h = main.ph[i] + (main.h[i] - main.ph[i]) * a; cs = Math.cos(h); n = Math.sin(h); br = main.brk[i] > 0 ? 1 : 0; code = main.blink[i] || 1; }
       else if (vx) { x += vx * t; const W = c.wrap; x = ((x + W) % (2 * W) + 2 * W) % (2 * W) - W; }
       else if (c.path) { const dz = c.path(t); vz = (c.path(t + .01) - dz) / .01; br = vz !== 0 && Math.abs(vz) < 8.4 || t >= c.T0 ? 1 : 0; z += dz; }
-      A[0] = x; A[2] = z; A[3] = cs; A[4] = n; A[8] = c.col[0]; A[9] = c.col[1]; A[10] = c.col[2]; A[11] = c.kind; A[12] = vx; A[13] = vz; A[14] = br + 2 * code; A[15] = c.seed; draw(c.ty, c.cab ? 1 : 0, c.parked ? 0 : 1, vx || vz || c.path || c.sim >= 0 ? 1 : 0, br); }
+      A[0] = x; A[2] = z; A[3] = cs; A[4] = n; A[8] = c.col[0]; A[9] = c.col[1]; A[10] = c.col[2]; A[11] = c.kind; A[12] = vx; A[13] = vz; A[14] = c.parked && !br ? 12 : br + 2 * code; A[15] = c.seed; draw(c.ty, c.cab ? 1 : 0, c.parked ? 0 : 1, vx || vz || c.path || c.sim >= 0 ? 1 : 0, br); }
     /* from high up the haze swallows far cars: 12,000 of them cost 5 ms and changed no pixel anyone could see */ const far = (3200 - 1900 * Math.min(1, Math.max(0, (eye.y - 140) / 260))) / Math.sqrt(eye.k2);
     for (let i = 0; i < streets.nv; i++) if (streets.vis[i].d < far) segCars(streets.vis[i]); };
   const run = (t) => { sim.run(t); if (main) main.run(t); };
