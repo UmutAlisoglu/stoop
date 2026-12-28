@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mat } from '../engine/core.js';
 import { SURF } from './textures.js';
 import { WEATHER, SHADE, INTERIOR, GLASS, ACCENT } from './materials.js';
-import { KU, ZLO, ZSPAN } from './kitbake.js';
+import { KU, ZLO, ZSPAN, REAL } from './kitbake.js';
 import { BLANK, ID } from './kit.js';
 
 // Every wall and flat roof of the city that is not close enough for real geometry. One box per building tier, one draw per group of blocks.
@@ -17,8 +17,8 @@ void main(){ vec3 c=instanceMatrix[3].xyz,s=vec3(instanceMatrix[0].x,instanceMat
   vS=normal.x>.5?vec2(aS.x,aG.x):normal.x<-.5?vec2(aS.y,aG.y):normal.z>.5?vec2(aS.z,aG.z):vec2(aS.w,aG.w);
   if(normal.y<-.5||(normal.y>.5&&aI.z<-.5))p=c; vP=p; vec4 w=vec4(p,1.); vCur=uVP*w; vPrv=uPrevVP*w; gl_Position=uPV*w; }`;
 const FS = INTERIOR + SURF + '\n#define NOSHOP\n#define AVGC .16\n#define AVGM .34\n' + GLASS + WEATHER + SHADE + ACCENT + /* glsl */`
-in vec3 vP; flat in vec3 vN,vA,vB; flat in vec4 vI,vT,vR; flat in vec2 vS; uniform sampler2DArray uKA,uKB,uKC,uKV; uniform sampler2D uKI,uAds; uniform vec4 uKit;
-float relief(vec2 q,float st,float l){ return textureLod(uKA,vec3(q,st),l).a*${ZSPAN.toFixed(3)}+(${ZLO}); }
+in vec3 vP; flat in vec3 vN,vA,vB; flat in vec4 vI,vT,vR; flat in vec2 vS; uniform sampler2DArray uKA,uKB,uKC,uKV; uniform sampler2D uKI,uAds;
+${REAL}float relief(vec2 q,float st,float l){ return textureLod(uKA,vec3(q,st),l).a*${ZSPAN.toFixed(3)}+(${ZLO}); }
 vec4 info(int a,int b){ ivec2 p=ivec2(a,b); return texelFetch(uKI,p,0); }
 void main(){
   vec3 N=vN,V=vP-uCam; float dist=length(V),rnd=ign(gl_FragCoord.xy+5.588*uFrame),rn2=fract(rnd*7.13+.37); vec3 rd=V/dist,T=cross(vec3(0.,1.,0.),N);
@@ -42,7 +42,7 @@ void main(){
       /* the same rows and columns as the real bays: segments of 24 storeys, the last one takes the rest */
       float nb=max(1.,floor(width/W+.5)),sx=width/(nb*W),f0=0.,sy=1.,ys=0.; if(base)sy=vI.w/H; else { float tot=vB.y-vA.y-vI.w,step_=H*24.,m=max(0.,floor(tot/step_-1.4)+1.),s=min(m,floor((y-vI.w)/step_)); ys=vI.w+s*step_; float len=s<m?step_:tot-m*step_; sy=len/(max(1.,floor(len/H+.5))*H); f0=floor((yb+ys)/H+.5); }
       vec2 S=vec2(sx,sy),p0=vec2(u,y-ys)/S,WH=vec2(W,H); vec2 bf=floor(p0/WH); vec3 bc=vP+T*((bf.x+.5)*W*sx-u)+vec3(0.,(bf.y+.5)*H*sy+ys-y,0.); /* centre of this bay */
-      { float jit=h12(bf+floor(vI.x*991.)+(base?17.:0.)),lim=(base?uKit.y:uKit.x)*(.86+.12*jit); if(distance(bc,uCam)<lim)discard; }
+      if(realBay(bc,N,K2.z,base,bf+vec2(X?0.:N.z>0.?40.:80.,f0),vI.x,.995))discard;
       vec3 d=vec3(dot(rd,T)/sx,rd.y/sy,dot(rd,N)); float dz=min(d.z,-1e-3); vec2 fx=gx/S/WH,fy=gy/S/WH,fw=abs(fx)+abs(fy); float fm=max(fw.x*(K2.x>0.?max(1.,W/K2.z):1.),fw.y),slope=max(abs(d.x),abs(d.y))/-dz,flat_=max(max(smoothstep(.22,.75,fm),smoothstep(.35,1.,slope*(K1.y-K1.x)/W)),uKit.w),t=0.,z=0.,sideShare=0.; vec3 hn=N; bool side=false,rib=false; float sgn=d.x>0.?1.:-1.;
       vec2 p=p0;
       if(rn2>flat_){

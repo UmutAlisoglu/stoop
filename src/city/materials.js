@@ -1,15 +1,17 @@
 import * as THREE from 'three';
 import { mat, U } from '../engine/core.js';
 import { SURF } from './textures.js';
+import { KU, REAL } from './kitbake.js';
 
 // ------------------------------------------------------------------ textured solids
 // painted timber and canvas, picked per bay
 export const ACCENT = /* glsl */`vec3 accent(vec2 k){ float r=h11(k.x*3.7+k.y*97.+.5); vec3 c=r<.18?vec3(.10,.25,.15):r<.34?vec3(.42,.07,.08):r<.50?vec3(.07,.12,.30):r<.66?vec3(.09,.09,.09):r<.76?vec3(1.25,1.12,.86):r<.86?vec3(.10,.30,.32):r<.94?vec3(.80,.10,.06):vec3(.95,.60,.10); return c*(.8+.4*fract(r*37.)); }
 `;
-const SOLID_VS = /* glsl */`
+const SKIP = 'if(aO.w<-.5){ mat3 b=mat3(instanceMatrix); if(!realBay(instanceMatrix[3].xyz+.5*(b[0]*abs(aI.w)+b[1]*abs(aO.y)),b[2],aO.x,aO.y<0.,aI.xy,aI.z,1.)){ gl_Position=vec4(2.,2.,2.,1.); return; } } /* the flat wall draws this one */';
+const SOLID_VS = REAL + /* glsl */`
 in vec4 aM; in vec3 color;
 #ifdef USE_INSTANCING
-in vec4 aI; in vec4 aT; in vec4 aO; // aO.w: 1 nothing special, -1 bay of a facade (rib spacing, -, rib height), 2 trim stretched along a wall (aO.x: metres added to its length, for the mitre), above 2.5 the same but melting into the wall at aO.w * 100 m
+in vec4 aI; in vec4 aT; in vec4 aO; // aO.w: 1 nothing special, -1 bay of a facade (rib spacing, height of the storey, negative for ground floors, rib height), 2 trim stretched along a wall (aO.x: metres added to its length, for the mitre), above 2.5 the same but melting into the wall at aO.w * 100 m
 #endif
 #ifdef MOVING
 uniform mat4 uPrevModel;
@@ -19,6 +21,9 @@ uniform vec3 uSunDir;
 ` + ACCENT + /* glsl */`
 void main(){
   vec4 p=vec4(position,1.); vec3 n=normal; vC=color; vSeed=0.; vM=aM; vSun=1.;
+  #ifdef USE_INSTANCING
+  ${SKIP}
+  #endif
   #ifdef USE_INSTANCING
   mat3 im=mat3(instanceMatrix); if(aO.w>1.5){ float k=aO.w>2.5?1.-smoothstep(.72,.97,distance(instanceMatrix[3].xyz,uCam)/(aO.w*100.)):1.; p.z*=k; p.x+=aO.x*k/length(im[0]); }
   p=instanceMatrix*p; n=im*(n/vec3(dot(im[0],im[0]),dot(im[1],im[1]),dot(im[2],im[2]))); vSeed=aI.z;
@@ -78,13 +83,14 @@ void main(){
   vec3 fb;float F; gSun=sat(vSun)*graze(ng,n); vec3 c=shadeSolid(vP,ng,n,alb,r,metal,ao,ign(gl_FragCoord.xy+5.588*uFrame),fb,F);
   c+=alb*uEmis; emitG(c,n,r,F,fb,0.);
 }`;
-export const solidMat = (o = {}) => mat(SOLID_VS, SOLID_FS, { name: 'solid', defines: Object.assign({ TRACE: 1 }, o.moving ? { MOVING: 1 } : {}), side: o.side ?? THREE.FrontSide, uniforms: Object.assign({ uEmis: { value: o.emis || 0 } }, o.moving ? { uPrevModel: { value: new THREE.Matrix4() } } : {}) });
+export const solidMat = (o = {}) => mat(SOLID_VS, SOLID_FS, { name: 'solid', defines: Object.assign({ TRACE: 1 }, o.moving ? { MOVING: 1 } : {}), side: o.side ?? THREE.FrontSide, uniforms: Object.assign({ uEmis: { value: o.emis || 0 }, uKit: KU.uKit, uPix: KU.uPix }, o.moving ? { uPrevModel: { value: new THREE.Matrix4() } } : {}) });
 
 // ------------------------------------------------------------------ window and curtain-wall glass with interior mapping
-const GLASS_VS = /* glsl */`
-in vec4 aI; in vec4 aT; in vec4 aP; // aP: pane size xy, kind (0 vision, 1 spandrel, 2 storefront), room bays
+const GLASS_VS = REAL + /* glsl */`
+in vec4 aI; in vec4 aT; in vec4 aO; in vec4 aP; // aP: pane size xy, kind (0 vision, 1 spandrel, 2 storefront), room bays
 out vec3 vP,vN,vL,vLD; out vec2 vU; flat out vec4 vI; flat out vec4 vT; flat out vec4 vPane; flat out vec2 vDim;
-void main(){ vec4 w=modelMatrix*instanceMatrix*vec4(position,1.); mat3 im=mat3(instanceMatrix); vec3 sc=vec3(length(im[0]),length(im[1]),length(im[2])); mat3 R=mat3(im[0]/sc.x,im[1]/sc.y,im[2]/sc.z);
+void main(){ ${SKIP}
+  vec4 w=modelMatrix*instanceMatrix*vec4(position,1.); mat3 im=mat3(instanceMatrix); vec3 sc=vec3(length(im[0]),length(im[1]),length(im[2])); mat3 R=mat3(im[0]/sc.x,im[1]/sc.y,im[2]/sc.z);
   vP=w.xyz; vN=R*normal; vU=uv; vI=aI; vT=aT; vPane=aP; vL=position*sc; vLD=(w.xyz-uCam)*R; vDim=vec2(sc.x,sc.y);
   vCur=uVP*w; vPrv=uPrevVP*w; gl_Position=uPV*w; }`;
 export const INTERIOR = /* glsl */`
@@ -146,8 +152,9 @@ vec3 hall(vec3 o,vec3 d,vec3 dim,float seed){
 void glassBody(vec3 P,vec3 ng,vec3 rd,vec2 uv,vec4 I,vec4 T4,vec4 Pn,vec3 Lp,vec3 LD,vec2 Dm,float fwy,float far,out vec3 body,out vec3 n,out vec3 F,out vec3 f0,out float rough,out float dirt){
   float curtain=step(.5,T4.w); float paneId=h12(I.xy*vec2(1.7,2.3)+I.z*57.+floor(Pn.xy*13.)+Pn.z*3.);
   // structural warp: each pane sits a hair out of plane and bows with its seals
-  vec2 tilt=(h22(I.xy*1.31+I.z*91.+Pn.xy)-.5)*mix(.007,.011,curtain); vec2 bow=(uv-.5)*mix(.006,.017,curtain)*(paneId*2.-.7); 
-  vec2 wav=vec2(vn2(P.zy*.9+P.x+paneId*9.),vn2(P.zy*.9+P.x+31.))-.5; vec2 w=(tilt+bow+wav*mix(.004,.0055,curtain))*(1.-far);
+  /* Panes are flat to a millimetre or two. So what they mirror is clear inside each pane, a little stretched or squeezed by its bow, and jumps in a straight line to the next one */
+  vec2 tilt=(h22(I.xy*1.31+I.z*91.+Pn.xy)-.5)*.0064,bow=(uv-.5)*vec2(.0085,.0060)*(paneId*1.7-.6); bow.x+=(uv.y-.5)*(fract(paneId*31.)-.5)*.0034;
+  vec2 w=(tilt+bow+vec2(0.,sin(Lp.y*11.+paneId*40.)*.00045))*(1.-far);
   vec3 T=normalize(cross(vec3(0,1,0),ng)); n=normalize(ng+T*w.x+vec3(0,1,0)*w.y);
   float nv=max(dot(n,-rd),.0); f0=curtain>.5?T4.rgb*.36+.07:vec3(.06); F=f0+(1.-f0)*pow(1.-nv,5.);
   float grime=vn2(vec2(Lp.x*2.7+I.x*3.1,Lp.y*.12+I.y*1.1+I.z*9.))*.6+.4*vn2(P.zy*3.); float edge=1.-smoothstep(.0,.07,min(min(uv.x,1.-uv.x)*Pn.x,min(uv.y,1.-uv.y)*Pn.y)); dirt=mix(sat(smoothstep(.45,.95,grime)*.55+edge*.35),.18,far);
@@ -232,7 +239,7 @@ void main(){
   c+=dirt*vec3(.10,.095,.085)*(ambient(vP,ng)+uSunCol*max(nl,0.)*sv+glassCaustics(vP,ng))/PI*.8;
   emitG(c,n,rough,lum(F)*step(rough,.4),fb,0.);
 }`;
-export const glassMat = () => mat(GLASS_VS, GLASS_FS, { name: 'glass' });
+export const glassMat = () => mat(GLASS_VS, GLASS_FS, { name: 'glass', uniforms: { uKit: KU.uKit, uPix: KU.uPix } });
 
 // ------------------------------------------------------------------ mid/far city massing: whole facades resolved in the shader
 const FAR_VS = /* glsl */`

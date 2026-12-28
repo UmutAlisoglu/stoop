@@ -5,7 +5,7 @@ import { rng, U, MAX_BOX, clamp, setBoxes } from '../engine/core.js';
 import { L } from './textures.js';
 import { solidMat, farMat, riverMat } from './materials.js';
 import { ringBoxes } from './crowns.js';
-import { kitModules, ID, STYLE } from './kit.js';
+import { kitModules, ID, STYLE, mirror } from './kit.js';
 import { roofParts, trimParts } from './parts.js';
 import { CityStream } from './stream.js';
 import { Builder, buildBlocks } from './blocks.js';
@@ -81,7 +81,7 @@ export function buildCity() {
     const layer = b.st === 'deco' ? L.LIME : b.st === 'granite' ? L.GRANITE : b.st === 'brick' ? L.BRICK : L.METAL, common = [.90, .80, .72, L.BRICK];
     b.tiers.forEach((t, ti) => {
       const [y0, y1, si, bk, zi] = t; const xs = s * (HALF + si), xb = s * (HALF + DEPTH - bk); const x0 = Math.min(xs, xb), x1 = Math.max(xs, xb), z0 = b.z[0] + zi, z1 = b.z[1] - zi; const last = ti === b.tiers.length - 1;
-      boxes.push({ min: [x0, y0, z0], max: [x1, y1, z1], style: d.glass ? 0 : 1, seed });
+      boxes.push({ min: [x0, y0, z0], max: [x1, y1, z1], style: d.glass ? 0 : 1, look: mirror(d.glass, layer, tint, [ID[b.st]]), seed });
       const ground = ti === 0 ? 5.2 : y0;
       // bottom of an overhang
       if (si < 0) { solids.set(L.METAL, [.5, .5, .52], .6, 1); solids.box(x0, y0 - .5, z0, x1, y0, z1, 'xXyzZ'); }
