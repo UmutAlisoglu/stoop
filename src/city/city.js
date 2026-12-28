@@ -98,7 +98,7 @@ export function buildCity() {
       const tar = R() < .5; solids.set(tar ? L.GRAVEL : L.TAR); solids.quad([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], [0, 1, 0]);
       const ph = masonry ? 1.15 : 1.5, pt = .38; solids.set(layer, wallCol, masonry ? 0 : .5); const ring = (a, c, e, f) => solids.box(a, y1 - .1, c, e, y1 + ph, f);
       ring(x0 - .02, z1 - pt, x1 + .02, z1 + .02); ring(x0 - .02, z0 - .02, x1 + .02, z0 + pt); ring(x0 - .02, z0 + pt, x0 + pt, z1 - pt); ring(x1 - pt, z0 + pt, x1 + .02, z1 - pt);
-      if (masonry) { const cop = b.crown === 'copper'; const cb = y1 + ph - 1.35; solids.set(cop ? L.COPPER : L.LIME, cop ? [1, 1, 1] : [.8, .78, .74], cop ? .25 : 0);
+      if (masonry) { const cop = b.crown === 'copper'; const cb = y1 + ph - 1.35; solids.set(cop ? L.COPPER : L.LIME, cop ? [1, 1, 1] : [.8, .78, .74], cop ? .25 : .1);
         if (last || cop) solids.ring(x0, z0, x1, z1, cb, [[.02, 0], [.20, .06], [.24, .30], [.52, .46], [.86, .62], [.92, .84], [1.02, .90], [1.02, 1.12], [.90, 1.16], [.30, 1.36], [-.3, 1.42], [-.40, 1.42], [-.40, 1.30]]);
         else solids.ring(x0, z0, x1, z1, cb + .2, [[.02, 0], [.22, .1], [.30, .5], [.42, .56], [.42, .9], [.3, .95], [-.38, 1.16]]);
         if (last || cop) { const dn = new Inst(); for (let z = z0 + .3; z < z1; z += .72) prop('dentil' + (cop ? 'C' : 'L')).add(M4(s < 0 ? x1 : x0, cb + .1, z, s < 0 ? 0 : Math.PI), [0, 0, seed, 0]); for (let x = x0 + .3; x < x1; x += .72) prop('dentil' + (cop ? 'C' : 'L')).add(M4(x, cb + .1, z1, -Math.PI / 2), [0, 0, seed, 0]); } }

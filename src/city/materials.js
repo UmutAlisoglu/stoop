@@ -69,16 +69,34 @@ vec3 shadeSolid(vec3 p,vec3 ng,vec3 n,vec3 alb,float rough,float metal,float ao,
   #endif
   fb=sp*eb*so; F=rough<.45?lum(eb)*so:0.; return c+fb;}
 `;
-const SOLID_FS = SURF + WEATHER + SHADE + /* glsl */`
+// cut stone on ledges, copings and cornices: one stone after another along the wall, seen from a metre away when the falcon sits on it. q: along, across. s: place in the stone, id: which one
+const LEDGE = /* glsl */`
+const float LEN=1.12;
+/* round pits, at most one in a cell: how deep, and which way its side leans */
+vec3 pits(vec2 p,float many){ vec2 i=floor(p),h=h22(i); float k=h12(i+17.); if(k>many)return vec3(0); k/=many; float R=.10+.22*k*k; vec2 v=fract(p)-.5-(h-.5)*.36; v*=mat2(1.,.35*(h.x-.5),.35*(h.y-.5),.8+.4*h.x); float l=1.-min(dot(v,v)/(R*R),1.); return vec3(l,v/R*l); }
+void ledge(vec2 q,float s,float id,vec2 sg,float d,float wide,inout vec3 alb,inout float r,inout vec2 nxy,inout float ao){
+  float e=min(s,LEN-s),k=h11(id*1.7+3.),near=1.-smoothstep(3.,11.,d);
+  nxy*=.11; ao=mix(1.,ao,.35); alb*=.88+.22*k;
+  /* rain leaves its marks across the stone, soot gathers in the lee of the joints */
+  float run=vn2(vec2(q.x*7.+id,q.y*.9)),blot=vn2(q*vec2(2.3,3.1)+id*5.); alb*=mix(vec3(1),vec3(.70,.71,.73),.55*smoothstep(.50,.85,run*.6+blot*.4)); alb*=1.-(.18+.34*blot)*exp(-e*e*160.);
+  /* pits of a few millimetres and the grain left by the saw */
+  if(near>0.){ vec2 m=vec2(s+fract(id*.37)*7.,mod(q.y,8.)); const mat2 R=mat2(.8,.6,-.6,.8); vec3 a=pits(m*97.,.30),b=pits(R*m*57.,.16); a.yz+=b.yz*R; float g=vn2(m*61.)+vn2(R*m*173.); nxy-=near*a.yz*sg*.42; alb*=1.-near*(.42*max(a.x,b.x)+.17*(g-1.)); }
+  /* mortar 6 mm wide, a hair below the stone; further away it only darkens the pixels it touches */
+  float w=max(.0032,wide*.6),j=smoothstep(w*1.35,w*.65,e+.0016*(h11(floor(q.y*70.)+id)-.5)*near)*min(1.,.0032/w*1.3); alb=mix(alb,vec3(.105,.098,.088),j*.85); nxy.x+=(s<LEN*.5?-1.:1.)*sg.x*near*.30*exp(-(e-.004)*(e-.004)*90000.); r=mix(.86,.95,j); }
+`;
+const SOLID_FS = SURF + WEATHER + LEDGE + SHADE + /* glsl */`
 in vec3 vP,vN,vC; in vec2 vU; flat in vec4 vM; in float vAO; flat in float vSeed; in float vSun;
 uniform float uEmis;
 void main(){
   vec3 ng=normalize(vN); if(!gl_FrontFacing)ng=-ng; float layer=floor(vM.x+.01); bool meshuv=fract(vM.x)>.25;
   vec3 an=abs(ng); vec2 uvm=meshuv?vU:(an.y>.7?vP.xz:(an.x>an.z?vec2(vP.z,vP.y):vec2(vP.x,vP.y)));
   if(!meshuv)uvm+=floor(vSeed*37.)*vec2(.77,0.);
+  float metal=vM.y; bool trim=metal>.02&&metal<.2,cut=!meshuv&&(layer<1.5||layer==13.||layer==3.&&trim)&&(trim||an.y>.7); vec2 wm=uvm,lq; float ls,li,lw;
+  { /* which way the ledge runs: the way u grows */ vec3 a=dFdx(vP),b=dFdy(vP),t=cross(b,ng)*dFdx(vU.x)+cross(ng,a)*dFdy(vU.x); bool X=abs(t.x)>abs(t.z); lq=vec2(X?vP.x:vP.z,an.y>.7?(X?vP.z:vP.x):vP.y); lw=length(vec2(X?a.x:a.z,X?b.x:b.z)); li=floor(lq.x/LEN); ls=lq.x-li*LEN; }
+  vec2 sg=vec2(h11(li+.5)<.5?1.:-1.,fract(lq.y/.84+h11(li*3.1))*2.-1.); if(cut)uvm=vec2(.04+(sg.x>0.?ls:LEN-ls),.04+.42*abs(sg.y)); /* a piece of the texture without joints, another one for every stone */
   vec3 alb;float h,r,ao;vec2 nxy; sampleSurf(layer,uvm,alb,h,nxy,r,ao);
-  alb*=vC; r*=vM.z; float metal=vM.y; ao*=vAO;
-  if(an.y<.7)weather(uvm,vP.y,vSeed,layer==9.?1.:metal,alb,r); else if(layer==5.||layer==11.||layer==3.)roofTop(vP,layer,alb,r,nxy,ao);
+  alb*=vC; r*=vM.z; ao*=vAO; if(cut){ if(trim&&layer!=6.)metal=0.; ledge(lq,ls,li,sign(sg),distance(vP,uCam),lw,alb,r,nxy,ao); }
+  if(an.y<.7)weather(wm,vP.y,vSeed,layer==9.?1.:metal,alb,r); else if(!cut&&(layer==5.||layer==11.||layer==3.))roofTop(vP,layer,alb,r,nxy,ao);
   vec3 n=bumpN(ng,vP,uvm,nxy);
   float d=distance(vP,uCam); r=clamp(sqrt(r*r+min(.18,d*.0006)*.4),.04,1.);
   vec3 fb;float F; gSun=sat(vSun)*graze(ng,n); vec3 c=shadeSolid(vP,ng,n,alb,r,metal,ao,ign(gl_FragCoord.xy+5.588*uFrame),fb,F);
