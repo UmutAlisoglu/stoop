@@ -19,22 +19,25 @@ const gl = renderer.getContext(); gl.getExtension('EXT_color_buffer_float'); gl.
 const scene = new THREE.Scene(), fx = new THREE.Scene(); scene.matrixAutoUpdate = false;
 const cam = new THREE.PerspectiveCamera(60, 16 / 9, .22, 9000); const post = new Post(renderer);
 const msg = document.getElementById('msg'), pg = document.getElementById('pg');
-const step = async (label, k, fn) => { msg.textContent = label; pg.style.width = k * 100 + '%'; await new Promise((r) => (CAPTURE ? setTimeout(r, 0) : requestAnimationFrame(() => setTimeout(r, 0)))); const t0 = performance.now(); const r = await fn(); if (CAPTURE) { gl.finish(); (window.__times = window.__times || []).push(label.split(' ')[0] + ' ' + (performance.now() - t0).toFixed(0)); } return r; };
+const bar = (label, k) => { if (msg.textContent !== label) msg.textContent = label; pg.style.width = (k * 100).toFixed(1) + '%'; }, breathe = () => new Promise((r) => (CAPTURE ? setTimeout(r, 0) : requestAnimationFrame(() => setTimeout(r, 0))));
+const step = async (label, k, fn) => { bar(label, k); await breathe(); const t0 = performance.now(); const r = await fn(); if (CAPTURE) { gl.finish(); (window.__times = window.__times || []).push(label.split(' ')[0] + ' ' + (performance.now() - t0).toFixed(0)); } return r; };
 
+// The game is what the address opens. ?film shows the opening shot as a film instead, and so do the capture tools unless they ask for ?game
+const GAME = Q.has('game') || (!CAPTURE && !Q.has('film')), game = GAME ? import('./game/game.js') : null; if (GAME && !Q.has('stream') && navigator.deviceMemory < 6) Q.set('stream', ''); // little memory: load along the way
 // who drives: the shot's timeline by default, the game replaces these
 const view = { camera: cameraPose, exposure, fill: false }, cast = {};
 const updaters = []; // (t, prevT) → pose every moving thing as a pure function of time
 let volume;
 async function init() {
-  await step('Baking the sunset sky', .08, () => buildSky(renderer));
-  await step('Weathering stone, copper and asphalt', .2, () => buildTextures(renderer));
-  const city = await step('Raising the canyon', .35, () => { const c = buildCity(); scene.add(c.group); setBoxes(c.solids); return c; });
-  const street = await step('Wetting the street', .5, () => { const s = buildStreet(renderer, city); scene.add(s.group); fx.add(s.fx); return s; }); updaters.push(() => { street.tdepth.value = post.G.depthTexture; });
+  await step('Baking the sunset sky', .01, () => buildSky(renderer));
+  await step('Weathering stone, copper and asphalt', .03, () => buildTextures(renderer));
+  const city = await step('Raising the canyon', .05, () => { const c = buildCity(); scene.add(c.group); setBoxes(c.solids); return c; });
+  const street = await step('Wetting the street', .1, () => { const s = buildStreet(renderer, city); scene.add(s.group); fx.add(s.fx); return s; }); updaters.push(() => { street.tdepth.value = post.G.depthTexture; });
   // self-contained performers. Each is optional so one broken module never takes the shot down (?skip=falcon,birds,steam)
   const tdepth = street.tdepth, ctx = { renderer, city, street, tdepth, sources: city.steam.concat(street.steam) }, skip = (Q.get('skip') || '').split(',');
   for (const [name, load, fn] of [['falcon', () => import('./life/falcon.js'), 'buildFalcon'], ['birds', () => import('./life/birds.js'), 'buildBirds'], ['steam', () => import('./life/steam.js'), 'buildSteam']]) {
     if (skip.includes(name)) continue;
-    try { const o = await step('Preparing the ' + name, .6, async () => (await load())[fn](ctx)); if (o.group) { o.group.traverse((m) => { if (m.isMesh) { m.userData.dynamic = true; m.frustumCulled = false; } }); scene.add(o.group); } if (o.fx) fx.add(o.fx); if (o.update) updaters.push((t, tp, c) => o.update(t, tp, c)); cast[name] = o; } catch (e) { console.error(name + ' failed: ' + (e.stack || e)); }
+    try { const o = await step('Preparing the ' + name, .2, async () => (await load())[fn](ctx)); if (o.group) { o.group.traverse((m) => { if (m.isMesh) { m.userData.dynamic = true; m.frustumCulled = false; } }); scene.add(o.group); } if (o.fx) fx.add(o.fx); if (o.update) updaters.push((t, tp, c) => o.update(t, tp, c)); cast[name] = o; } catch (e) { console.error(name + ' failed: ' + (e.stack || e)); }
   }
   // sky dome with the sun disc
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), mat(`out vec3 vD; void main(){vD=position; vec4 c=uPV*vec4(position,0.); vCur=uVP*vec4(position,0.); vPrv=uPrevVP*vec4(position,0.); gl_Position=c.xyww; }`,
@@ -42,9 +45,11 @@ async function init() {
   dome.frustumCulled = false; dome.userData.noCull = true; dome.renderOrder = 10; scene.add(dome);
   scene.updateMatrixWorld(true);
   const dyn = []; scene.traverse((o) => { if (o.userData.dynamic && o.visible) { o.visible = false; dyn.push(o); } });
-  dome.visible = false; await step('Casting the low sun', .72, () => buildSunShadow(renderer, scene)); watch(scene); dome.visible = true; dyn.forEach((o) => (o.visible = true));
-  volume = await step('Bouncing light through the street', .8, () => buildVolume(renderer, street.emit));
-  window.__city = cast.city = city; cast.street = street; updaters.push((t, tp, c) => followLight(c.position, !post.live, !post.still)); if (city.update) updaters.push((t, tp, c) => city.update(c.position, c));
+  dome.visible = false; await step('Casting the low sun', .23, () => buildSunShadow(renderer, scene)); watch(scene); dome.visible = true; dyn.forEach((o) => (o.visible = true));
+  volume = await step('Bouncing light through the street', .25, () => buildVolume(renderer, street.emit));
+  window.__city = cast.city = city; window.__street = cast.street = street;
+  if (GAME && !Q.has('stream')) { await step('Furnishing every block', .27, () => city.stream.loadAll(async (k) => { bar('Furnishing every block', .27 + .1 * k); await breathe(); })); await step('Filling the streets', .37, () => street.streets.loadAll(async (k) => { bar('Filling the streets', .37 + .05 * k); await breathe(); })); }
+  updaters.push((t, tp, c) => followLight(c.position, !post.live, !post.still)); if (city.update) updaters.push((t, tp, c) => city.update(c.position, c));
 }
 
 // ------------------------------------------------ one sample of the shot at time t (velocity measured against tPrev)
@@ -79,14 +84,14 @@ init().then(async () => {
   window.__shot = { frame(t, n, type, q) { view.before?.(t); frame = Math.round(t * 960) % 64; still(t, n); return canvas.toDataURL(type, q); }, live(t, type, q) { post.reset = true; for (let i = 14; i >= 0; i--) live(t - i / 60, t - (i + 1) / 60); return canvas.toDataURL(type, q); },
     bench(t, n = 30) { const px = new Uint8Array(4); const sync = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); live(t, t - 1 / 60); sync(); const a = performance.now(); for (let i = 0; i < n; i++) live(t + i / 600, t + i / 600 - 1 / 60); renderer.setRenderTarget(null); sync(); return +((performance.now() - a) / n).toFixed(2); },
     stats: () => ({ calls: post.calls, tris: post.tris, boxes: U.uBoxN.value }), post, U, scene, renderer, cam, light, cull, quality, setQuality, pace, step(t, tPrev, cut) { if (cut) post.reset = true; live(t, tPrev); } };
-  await warm(); const w0 = performance.now(); live(0, -1 / 60); post.reset = true; still(0, 1); gl.finish(); if (CAPTURE) window.__times.push('first ' + (performance.now() - w0).toFixed(0)); document.getElementById('load').style.opacity = 0;
-  if (Q.has('game')) { const { startGame } = await import('./game/game.js'); window.__game = startGame({ Q, CAPTURE, canvas, renderer, gl, scene, fx, cam, post, view, cast, live, still, resize, pace }); } else if (!CAPTURE) player(); window.__ready = true;
+  await warm(); await rehearse(); const w0 = performance.now(); live(0, -1 / 60); post.reset = true; still(0, 1); gl.finish(); if (CAPTURE) window.__times.push('first ' + (performance.now() - w0).toFixed(0));
+  if (GAME) { bar('Ready', 1); const { startGame } = await game; window.__game = startGame({ Q, CAPTURE, canvas, renderer, gl, scene, fx, cam, post, view, cast, live, still, resize, pace }); } else if (!CAPTURE) player(); document.getElementById('load').style.opacity = 0; window.__ready = true;
 }).catch((e) => { console.error(e); window.__fail = String(e.stack || e); msg.textContent = 'This scene needs WebGL 2 with float render targets. ' + e.message; });
 
 // compile every program up front and in parallel, instead of one by one on the first frame
 async function precompile() {
-  const w0 = performance.now(); setCam(0); msg.textContent = 'Compiling shaders'; pg.style.width = '85%'; const quad = new THREE.PlaneGeometry(2, 2), ps = new THREE.Scene(); for (const k in post.m) if (k !== 'fin') ps.add(new THREE.Mesh(quad, post.m[k]));
-  const jobs = []; renderer.setRenderTarget(post.G); jobs.push(renderer.compileAsync(scene, cam)); renderer.setRenderTarget(post.C); jobs.push(renderer.compileAsync(fx, cam)); renderer.setRenderTarget(post.S); jobs.push(renderer.compileAsync(ps, cam)); renderer.setRenderTarget(null); await Promise.all(jobs);
+  const w0 = performance.now(); setCam(0); bar('Compiling shaders', .42); const quad = new THREE.PlaneGeometry(2, 2), ps = new THREE.Scene(); for (const k in post.m) if (k !== 'fin') ps.add(new THREE.Mesh(quad, post.m[k]));
+  const jobs = []; renderer.setRenderTarget(post.G); jobs.push(renderer.compileAsync(scene, cam)); renderer.setRenderTarget(post.C); jobs.push(renderer.compileAsync(fx, cam)); renderer.setRenderTarget(post.S); jobs.push(renderer.compileAsync(ps, cam)); renderer.setRenderTarget(null); let busy = true; const all = Promise.all(jobs).finally(() => (busy = false)); while (busy) { const P = renderer.info.programs; let n = 0; for (const p of P) if (p.isReady()) n++; bar('Compiling shaders', .42 + .28 * n / P.length); await Promise.race([all, new Promise((r) => setTimeout(r, 60))]); } await all;
   if (CAPTURE) window.__times.push('compile ' + (performance.now() - w0).toFixed(0));
 }
 // D3D builds the real pixel shader at the first draw, not at link time. Draw every material once behind the
@@ -96,12 +101,19 @@ async function warm() {
   for (const s of [scene, fx]) s.traverse((o) => { if (o === s) return; all.push([o, o.visible]); if (o.isMesh) { const k = o.material.uuid + !!o.isInstancedMesh; if (!todo.has(k)) todo.set(k, [s, o]); } o.visible = !o.isMesh; });
   const drawn = () => new Promise((ok) => { const f = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); const poll = () => (gl.isContextLost() || gl.getSyncParameter(f, gl.SYNC_STATUS) === gl.SIGNALED ? (gl.deleteSync(f), ok()) : setTimeout(poll, 4)); setTimeout(poll, 0); });
   let i = 0; for (const [s, o] of todo.values()) {
-    msg.textContent = 'Compiling shaders ' + ++i + ' of ' + todo.size; pg.style.width = 85 + 15 * i / todo.size + '%'; const g = o.geometry, fc = o.frustumCulled, n = o.count, gn = g.instanceCount;
+    bar('Compiling shaders', .7 + .25 * ++i / todo.size); const g = o.geometry, fc = o.frustumCulled, n = o.count, gn = g.instanceCount;
     o.visible = true; o.frustumCulled = false; if (o.isInstancedMesh && !n) o.count = 1; if (gn === 0) g.instanceCount = 1;
     renderer.setRenderTarget(s === fx ? post.C : post.G); renderer.render(s, cam); await drawn();
     o.visible = false; o.frustumCulled = fc; if (o.isInstancedMesh) o.count = n; if (gn === 0) g.instanceCount = gn;
   }
   for (const [o, v] of all) o.visible = v; scene.matrixWorldAutoUpdate = fx.matrixWorldAutoUpdate = true; renderer.setRenderTarget(null); if (CAPTURE) window.__times.push('warm ' + (performance.now() - w0).toFixed(0));
+}
+// a flight in leaps behind the loading bar: every buffer grows to the size it needs, and all of it lies on the graphics card before take-off
+async function rehearse() {
+  if (!GAME || Q.has('stream')) return; const w0 = performance.now(), keep = view.camera; let k = 0;
+  const SPOTS = [[0, 14, -60, 0, -1], [0, 14, -900, 0, 1], [208, 20, -1300, 0, -1], [-416, 60, -700, 0, 1], [-300, 40, 0, -1, 0], [60, 60, -1200, 1, 0], [0, 120, -300, 0, -1], [416, 170, -1160, -1, 0], [-1144, 60, -1300, 0, -1], [208, 420, -1300, 0, 1, -.7], [0, 300, -700, .1, .1, -1], [0, 540, -760, 0, -1, -.4], [0, 40, -2600, 0, 1], [-900, 220, -1920, 1, 0, -.2], [800, 90, -2400, 0, -1], [0, 640, -200, 0, -1, -.6]];
+  for (const [x, y, z, dx, dz, dy = -.1] of SPOTS) { view.camera = (t, c) => { c.position.set(x, y, z); c.fov = 66; c.up.set(0, 1, 0); c.lookAt(x + dx, y + dy, z + dz); return c; }; bar('Test flight', .95 + .05 * ++k / SPOTS.length); post.reset = true; live(1e-3 * k, 1e-3 * k - 1 / 60); gl.finish(); await breathe(); }
+  view.camera = keep; post.reset = true; pace.clear(); if (CAPTURE) window.__times.push('rehearse ' + (performance.now() - w0).toFixed(0));
 }
 // ------------------------------------------------ realtime player
 function player() {

@@ -78,6 +78,9 @@ export class CityStream {
     let tris = 0; for (const k of this.kinds.values()) { tris += k.a.end(); if (k.b) tris += k.b.end(); } this.stat.trim = tris; this.stat.blocks = nb; }
   // dresses the houses of a block, one after the other until the time is up. True when the block is complete
   finish(b, ms = 1e9) { const t0 = performance.now(); if (!b.temp) { b.temp = new Map(); b.k = 0; } while (b.k < b.jobs.length) { b.make(b, b.jobs[b.k++]); if (performance.now() - t0 > ms) return false; } b.packed = []; for (const q of [b.lists, b.temp]) for (const [name, l] of q) b.packed.push([name, { m: new Float32Array(l.m), a: new Float32Array(l.a), t: new Float32Array(l.t), n: l.n }]); b.temp = null; b.ready = true; this.nReady++; return true; }
+  // everything at once, behind the loading bar: dresses every block and cuts every wall into its chunks, so nothing is left to build in flight.
+  // About a second and 340 MB. tick(share) may return a promise, it is asked every 40 ms so the bar can move
+  async loadAll(tick) { const B = [...this.blocks.values()]; let t0 = performance.now(), i = 0; for (const b of B) { if (!b.ready) this.finish(b); for (const t of b.tiers) if (!t.chunks) t.chunks = this.chunksOf(t); b.lists.clear(); b.jobs = []; b.make = null; i++; if (tick && performance.now() - t0 > 40) { await tick(i / B.length); t0 = performance.now(); } } while (this.free.length < 6000) this.free.push(new Float32Array(CN * 24)); this.all = true; }
   drop(b) { b.packed = null; b.ready = false; this.nReady--; }
 
   // once per rendered sample. Walls sort themselves front to back; real bays and trim are refilled when the camera has moved or turned enough
@@ -90,7 +93,7 @@ export class CityStream {
     else if (this.asked.distanceToSquared(p) > .02) this.bays(p); // what buildings hide has to be asked again after 14 cm
     const tm = this.far.distanceToSquared(p), td = this.fdir.x * dx + this.fdir.y * dy + this.fdir.z * dz; if (cut || ((tm > 36 || td < .9988) && !busy) || tm > 80 || td < .9978) { busy = true; this.trim(p); this.far.copy(p); this.fdir.set(dx, dy, dz); for (const w of this.walls) w.d = dBox(w.box, p.x, p.y, p.z); this.walls.sort(byD); for (let i = 0; i < this.walls.length; i++) { const w = this.walls[i]; w.big.renderOrder = 1 + i * .01; w.core.renderOrder = -3 + i * .01; w.core.visible = w.d < 1200; } }
     if (!busy) { let n = 0; for (let i = 0; i < this.nearN && n < 24; i++) if (!this.near[i].A) { this.fill(this.near[i]); n++; }
-      let best = null, bd = this.reach + 120, old = null, od = this.reach + 400; for (const b of this.blocks.values()) if (b.ready) { if (b.d > od) { od = b.d; old = b; } } else if (b.d < bd) { bd = b.d; best = b; } if (best) this.finish(best, .5); else if (old && this.nReady > 420) this.drop(old); }
+      if (!this.all) { let best = null, bd = this.reach + 120, old = null, od = this.reach + 400; for (const b of this.blocks.values()) if (b.ready) { if (b.d > od) { od = b.d; old = b; } } else if (b.d < bd) { bd = b.d; best = b; } if (best) this.finish(best, .5); else if (old && this.nReady > 420) this.drop(old); } }
     const ms = performance.now() - t0; this.stat.ms = ms; if (!cut) this.stat.max = Math.max(this.stat.max * .995, ms);
   }
   get reach() { return 1000; }
