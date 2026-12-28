@@ -27,7 +27,9 @@ void main(){
   if(N.y>.5){
     float k=vI.z,layer=k<.5?5.:k<1.5?11.:k<2.5?11.:k<3.5?10.:3.; vec2 m=vP.xz+floor(vI.x*37.)*vec2(.77,0.); sampleSurfG(layer,m,rx,ry,alb,h,nxy,rough,ao);
     if(k>1.5&&k<2.5){ alb=mix(alb,vec3(.42,.43,.44),.8); rough*=.8; } else if(k>2.5&&k<3.5)alb*=1.35;
-    roofTop(vP,layer,alb,rough,nxy,ao); vec2 e=min(vP.xz-vA.xz,vB.xz-vP.xz); ao*=mix(.5,1.,smoothstep(.2,1.9,min(e.x,e.y))); alb*=mix(.72,1.,smoothstep(.3,1.6,min(e.x,e.y)+vn2(vP.xz*.8)-.5));
+    roofTop(vP,layer,alb,rough,nxy,ao); vec2 e=min(vP.xz-vA.xz,vB.xz-vP.xz);
+    { /* big roofs were laid and mended in fields, with loose gravel along the edge behind a strip of metal */ float m1=min(e.x,e.y),wide=smoothstep(14.,22.,min(vB.x-vA.x,vB.z-vA.z)),px=dist*.0012; vec2 fc=vP.xz/vec2(13.,19.)+vI.x*31.; vec2 ff=abs(fract(fc)-.5)*vec2(13.,19.); float seam=smoothstep(.10+px,.02,min(6.5-ff.x,9.5-ff.y)); alb*=mix(1.,(.66+.62*h12(floor(fc)))*(1.-.45*seam),wide); float gb_=wide*smoothstep(2.0+px,2.0-px,m1); alb=mix(alb,vec3(.30,.28,.25)*(.55+.9*h12(floor(vP.xz*14.))*smoothstep(.05,.01,px)+.45*smoothstep(.01,.05,px)),gb_*.85); rough=mix(rough,.9,gb_); alb=mix(alb,vec3(.42),wide*smoothstep(.05+px,.02,abs(m1-2.0))*.8); }
+    ao*=mix(.5,1.,smoothstep(.2,1.9,min(e.x,e.y))); alb*=mix(.72,1.,smoothstep(.3,1.6,min(e.x,e.y)+vn2(vP.xz*.8)-.5));
     n=normalize(vec3(nxy.x,sqrt(max(.05,1.-dot(nxy,nxy))),nxy.y)); rough=clamp(sqrt(rough*rough+min(.18,dist*.0006)*.4),.04,1.); wet=rough<.42;
   } else {
     bool X=abs(N.x)>.5; float u=q.x-min(dot(vA,T),dot(vB,T)),width=abs(dot(vB-vA,T)),y=vP.y-vA.y,st=vS.x,yb=vA.y; bool base=y<vI.w; if(base)st=vS.y; bool blank=st>${BLANK}.-.5;
