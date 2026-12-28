@@ -30,7 +30,7 @@ export function startGame({ Q, CAPTURE, canvas, renderer, cam, post, view, cast,
   }
   // the start screen: the same world and the same bird, flown by title.js and seen by its own camera
   function soar(dt) { g.t += dt; const t = g.t; world.sync(); F.step(dt, title.script(t, F)); F.events.length = 0; const q = A; A = B; B = q; q.t = t; title.camera(t, S, q, cam.aspect); bird?.step(t, dt, S); flock?.step(t, dt, S, world); if (!bird) U.uFalcon.value.copy(S.p); iris.step(dt); }
-  g.title = (t0 = 20) => { g.mode = 'title'; g.t = t0; g.blend = 0; if (bird) bird.on = true; if (flock) { flock.on = true; flock.reset(world); } title.start(F); F.pose(0, 0, 9.81); bird?.reset(S, t0); iris.v = iris.want = .6; for (const q of [A, B]) { q.t = t0; title.camera(t0, S, q, cam.aspect); } post.reset = true; };
+  g.title = (t0 = 33) => { g.mode = 'title'; g.blend = 0; if (bird) bird.on = true; if (flock) { flock.on = true; flock.reset(world); } title.start(F); g.t = 20; while (g.t < t0) { g.t += 1 / 60; F.step(1 / 60, title.script(g.t, F)); } /* already part of the way round, where public/title.jpg was taken */ F.events.length = 0; g.t = t0; F.pose(0, 0, 9.81); bird?.reset(S, t0); iris.v = iris.want = .6; for (const q of [A, B]) { q.t = t0; title.camera(t0, S, q, cam.aspect); } post.reset = true; };
   // from the start screen into the opening shot
   g.open = () => { g.mode = 'shot'; g.t = 0; if (bird) bird.on = false; if (flock) flock.on = false; post.reset = true; };
   if (CAPTURE && Q.has('title')) { g.title(); view.before = (t) => { while (g.t < t + 1 / 180) soar(1 / 60); }; return g; }
