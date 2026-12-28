@@ -6,7 +6,7 @@
 
 *A real frame from the game.*
 
-> **In development.** Flying, the city, the traffic and the birds work. Light in the side streets, speed on ordinary laptops, menus and game modes are still being built.
+> **In development.** Flying, the city, its light, the traffic, the birds, sound and menus work. Dive runs, the pigeon hunt, photo mode and good speed on laptops without a graphics card are still being built.
 
 The city, the falcon, the light and the sound are all made by code. There are no 3D models, photos or recordings in this repository.
 
@@ -21,6 +21,7 @@ The city, the falcon, the light and the sound are all made by code. There are no
 | Roll aside | A / D | LB / RB |
 | Look back | C | Y |
 | Pause | Escape | Menu |
+| Full screen | F | |
 
 Brake just above a roof, a ledge or a water tower to land on it.
 
@@ -30,10 +31,12 @@ You need [Node.js](https://nodejs.org) 24 or newer, Chrome or Edge, and a dedica
 
 ```sh
 npm ci
-npm start -- "?game"
+npm start
 ```
 
-The first start prepares the graphics programs and can take half a minute. After that it takes a few seconds. Without `?game` you get the 16 second film the project began with.
+The whole city is loaded before take-off, so nothing has to be fetched or built in flight. The first start takes about 15 seconds, because the graphics programs are prepared once; later ones take about half of that. `npm start -- "?film"` shows the 16 second film the project began with.
+
+The picture adjusts its sharpness to your graphics card by itself. Settings has fixed levels as well.
 
 ## Where things live
 

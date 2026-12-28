@@ -40,10 +40,19 @@ Need something in a folder you do not own? Make the smallest possible edit, keep
 - **Stills and play.** `post.still` is set by `still()` and `live()` in main.js. A jump during play refills the bounce light with fewer rays (about a quarter of a second), stills always get the full number.
 - `post.D[5]` is a small half-float copy of the picture before exposure. The game meters it.
 
+## Start, menus and pacing
+- **Address.** Plain opens the game, `?film` the 16 second film. Capture tools get the film unless the query says `game=1` (`&title=1` for the start screen).
+- **Everything is loaded before take-off.** main.js: start the big shader compiles, build city and street, `loadAll()` on both (every block and street segment gets its place for good), sky, textures, falcon, shadows, bounce light, wait for the shaders, `warm()` (draw everything once), `rehearse()` (16 jumps through the city behind the bar). `?stream` or less than 6 GB of memory brings back streaming around the player.
+- **One packed output.** Scene shaders write a single `uvec4` through `emitG()`, post.js unpacks it. Programs with several outputs are built one after the other at their first draw on Windows; with one output they are built in parallel. Keep it that way: it is 20 seconds of the first start.
+- **Program twins.** To start a compile early, use a twin with the same source, parameters and geometry attributes (`tri` from core.js), otherwise three.js builds it again.
+- **`engine/pace.js`** reads how long the graphics card works and sets the render size, then the quality level (only when Picture is on Automatic). On fast displays it draws every second or third refresh, always evenly.
+- **Game modes** in game.js: `title` (start screen, `soar()`), `shot` (opening dive), `fly`, `pause` (`g.held` remembers what was paused). `ui/hud.js` holds menu, settings and the display in flight.
+
 ## Tests, from the root of your copy
 - `node tools/compare.mjs` renders 16 frames of the shot and compares them with the reference. Must say "unchanged", or be a deliberate improvement you looked at.
 - `node tools/views.mjs [names]` renders 16 places a player can fly to into `renders/views`. `--big` for 2560x1440, `--bench` for milliseconds.
 - `node tools/capture.mjs --t 5 --size 2560x1440 --sub 12 --out renders/x` for single frames. `--query game=1` opens the game.
+- `node tools/tour.mjs --solo` flies through the city in real time and lists every late frame. `node tools/cold.mjs` measures a first visit with empty caches. `node tools/menus.mjs` clicks through all menus and takes pictures. `flighttest`, `playtest` and `soundtest` check flight, controls and sound.
 - The graphics card is shared. Captures queue by themselves (two at a time); run one at a time, use crops and few frames, and `--bench` only when you need numbers.
 - First run `npm run dev` in the background once; your copy has its own port.
 
