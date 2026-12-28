@@ -23,13 +23,13 @@ vec4 surf(vec2 u,out float r){
   vec3 c=vec3(.5);float h=.5;r=.8;
   if(uL==0){ // limestone ashlar
     vec2 g=u*vec2(4.,8.);float row=floor(g.y);g.x+=.5*mod(row,2.);vec2 id=vec2(mod(floor(g.x),4.),row);vec2 f=fract(g);vec2 e=min(f,1.-f)*vec2(1.2,.6);float j=smoothstep(.004,.013,min(e.x,e.y)+(.5-pn(u,64.))*.004);
-    float n=pf(u,8.,7),fi=pf(u+.3,48.,5);float pit=smoothstep(.70,.83,pn(u,150.))*.7+smoothstep(.76,.9,pn(u,70.));float t=h12(id+3.);
+    float n=pf(u,8.,7),fi=pf(u+.3,48.,5);float pit=smoothstep(.70,.83,pn(u,240.))*.7+smoothstep(.80,.93,pn(u,120.))*.7;float t=h12(id+3.);
     c=mix(vec3(.45,.385,.30),vec3(.57,.51,.415),t*.55+n*.45);c*=.80+.4*fi;c=mix(c,c*vec3(.78,.75,.72),smoothstep(.5,.75,pf(u+.7,3.,5))*.7);c*=1.-.28*pit;c=mix(vec3(.19,.17,.145),c,j);
     h=.55*j+.12*t*j+.14*n+.14*fi-.16*pit;r=.80+.12*fi-.06*n;
   }else if(uL==1){ // granite slabs
     vec2 g=u*vec2(2.,4.);vec2 id=floor(g);vec2 f=fract(g);vec2 e=min(f,1.-f)*vec2(1.6,.8);float j=smoothstep(.003,.009,min(e.x,e.y));
-    vec3 w=pw(u,150.),w2=pw(u+.37,72.);float s=w.z,s2=w2.z;c=mix(vec3(.20,.175,.165),vec3(.40,.34,.31),s);c=mix(c,vec3(.055,.05,.052),step(.76,s2)*.85);c=mix(c,vec3(.56,.51,.47),step(.90,s)*.8);
-    c*=.82+.3*h12(id+1.)+.15*(pf(u,4.,4)-.5);c=mix(vec3(.05),c,j);h=.7*j+.05*s+.03*pf(u,20.,4);r=.34+.22*pf(u,6.,6)+.10*s;
+    vec3 w=pw(u,330.),w2=pw(u+.37,210.); /* grains of 1 and 1.5 cm */float s=w.z,s2=w2.z;c=mix(vec3(.20,.175,.165),vec3(.40,.34,.31),s);c=mix(c,vec3(.075,.068,.068),step(.76,s2)*.8);c=mix(c,vec3(.54,.49,.45),step(.90,s)*.7);c*=.86+.28*pf(u+.2,14.,5);
+    c*=.82+.3*h12(id+1.)+.15*(pf(u,4.,4)-.5);c=mix(vec3(.05),c,j);h=.7*j+.012*s+.02*pf(u,20.,4);r=.34+.22*pf(u,6.,6)+.10*s;
   }else if(uL==2){ // brick
     vec2 g=u*vec2(8.,24.);float row=floor(g.y);g.x+=.5*mod(row,2.);vec2 id=vec2(mod(floor(g.x),8.),row);vec2 f=fract(g);vec2 e=min(f,1.-f)*vec2(.215,.0717);float wob=(pn(u,90.)-.5)*.006;float j=smoothstep(.0035,.0085,min(e.x,e.y)+wob);
     float t=h12(id+2.),t2=h12(id+9.);float n=pf(u,40.,5);c=mix(vec3(.205,.075,.048),vec3(.36,.15,.095),t);c=mix(c,vec3(.115,.055,.045),step(.86,t2)*.8);c=mix(c,vec3(.42,.22,.15),step(.93,t)*.6);c*=.72+.55*n;
