@@ -1,4 +1,4 @@
-import { BLOCK, COL, HALF, WALK, halfOf, walkOf } from './street-grid.js';
+import { BLOCK, COL, HALF, WALK, SIDE_HALF, SIDE_WALK, halfOf, walkOf } from './street-grid.js';
 import { KT, JT, LX, LZ, phase, walkX, walkZ } from './street-sim.js';
 
 // Pedestrians on the same 4 x 4 block tile as the traffic. They walk along lines on the pavement, choose a way at each corner,
@@ -20,20 +20,28 @@ export class Crowd {
   step() { const t = (this.t += PDT); this.px.set(this.x); this.pz.set(this.z); this.phh.set(this.h); this.pph.set(this.ph); this.pv.set(this.v); const G = this.grid, X = this.x, Z = this.z; G.fill(-1); for (let i = 0; i < this.n; i++) { const c = Math.min(GX - 1, Math.floor(X[i] / CELL)) + GX * Math.min(GZ - 1, Math.floor(-Z[i] / CELL)); this.next[i] = G[c]; G[c] = i; }
     for (let i = 0; i < this.n; i++) { const ax = this.ax[i], d = this.d[i], m = this.m[i], k = ax ? Math.round(m / COL) : Math.round(this.f[i] / COL), j = ax ? Math.round(-this.f[i] / BLOCK) : Math.round(-m / BLOCK), c = ax ? k * COL : -j * BLOCK, r = m - c, ar = Math.abs(r), W = ax ? walkOf(mod(k, KT)) : WALK, H = ax ? halfOf(mod(k, KT)) : HALF; let want = this.v0[i];
       if (this.st[i] === 0) { const inw = r * d < 0; if (inw && ar <= H && this.plan[i] === 0) this.choose(i, mod(k, KT), true);
-        if (this.plan[i] === 1 && inw && ar < W + .55 + (i % 7) * .16) { this.st[i] = 1; this.wait[i] = .2 + this.rnd() * 1.3; }
+        if (this.plan[i] === 1 && inw && ar < W + .60 + (i % 7) * .25) { this.st[i] = 1; this.wait[i] = .2 + this.rnd() * 1.3; }
         else if (this.plan[i] > 1 && ar < H + 1 && (inw ? ar <= this.line[i] : ar >= this.line[i])) { // turn the corner
           const o = ax ? this.f[i] + j * BLOCK : this.f[i] - k * COL, e = Math.sign(o), out = this.plan[i] === 2; const nf = m, nm = this.f[i] + this.lat[i]; this.ax[i] = 1 - ax; this.f[i] = nf; this.m[i] = nm; this.lat[i] = 0; this.d[i] = out ? e : -e; this.plan[i] = out ? 0 : 1; if (out) this.plan[i] = 0; continue; } }
       if (this.st[i] === 1) { want = 0; const s = (ax ? walkX : walkZ)(phase(k, j, t)); if (s === 2 && (this.wait[i] -= PDT) < 0) this.st[i] = 2; }
       if (this.st[i] === 2) { want = Math.max(1.42, this.v0[i] * 1.1); if (r * d > W + .5) { this.st[i] = 0; this.choose(i, mod(k, KT), false); } }
       // step around whoever is in the way
-      const x = X[i], z = Z[i], gx = Math.min(GX - 1, Math.floor(x / CELL)), gz = Math.min(GZ - 1, Math.floor(-z / CELL)), fx = ax ? d : 0, fz = ax ? 0 : d; let push = 0; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) { const cx = gx + a, cz = gz + b; if (cx < 0 || cz < 0 || cx >= GX || cz >= GZ) continue; for (let q = G[cx + GX * cz]; q >= 0; q = this.next[q]) { if (q === i) continue; const dx = X[q] - x, dz = Z[q] - z, al = dx * fx + dz * fz, la = ax ? dz : dx; if (al < -.35 || al > 1.5 || Math.abs(la) > .56) continue; const w = (.56 - Math.abs(la)) * (al > .3 ? 1 : .7); push -= (Math.abs(la) < .02 ? (i > q ? 1 : -1) : Math.sign(la)) * w; if (al > .1 && al < .75 && Math.abs(la) < .36 && this.ax[q] === ax && this.d[q] === d) want = Math.min(want, this.v[q] * .92); } }
-      if (this.st[i] !== 1 || Math.abs(push) > .1) this.lat[i] = Math.max(-.62, Math.min(.62, this.lat[i] * (push ? 1 : .97) + Math.max(-.055, Math.min(.055, push * .16))));
+      const x = X[i], z = Z[i], gx = Math.min(GX - 1, Math.floor(x / CELL)), gz = Math.min(GZ - 1, Math.floor(-z / CELL)), fx = ax ? d : 0, fz = ax ? 0 : d; let push = 0, ex = 0, ez = 0; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) { const cx = gx + a, cz = gz + b; if (cx < 0 || cz < 0 || cx >= GX || cz >= GZ) continue; for (let q = G[cx + GX * cz]; q >= 0; q = this.next[q]) { if (q === i) continue; const dx = X[q] - x, dz = Z[q] - z, r2 = dx * dx + dz * dz; if (r2 < .30) { const r = Math.sqrt(r2) + 1e-4, s = (.55 - r) / r * .45; if (r2 < 1e-5) ex += i > q ? .05 : -.05; ex -= dx * s; ez -= dz * s; } const al = dx * fx + dz * fz, la = ax ? dz : dx; if (al < -.35 || al > (this.ax[q] === ax && this.d[q] !== d ? 2.8 : 1.5) || Math.abs(la) > .60) continue; const w = (.60 - Math.abs(la)) * (al > .3 ? 1.25 : .8); push -= (Math.abs(la) < .02 ? (i > q ? 1 : -1) : Math.sign(la)) * w; if (al > .1 && al < .75 && Math.abs(la) < .36 && this.ax[q] === ax && this.d[q] === d) want = Math.min(want, this.v[q] * .92); } }
+      if (this.st[i] !== 1 || Math.abs(push) > .1) this.lat[i] = Math.max(-1.1, Math.min(1.1, this.lat[i] * (push ? 1 : .97) + Math.max(-.055, Math.min(.055, push * .16))));
+      // nobody stands inside somebody else
+      if (ex || ez) { const a = Math.max(-.09, Math.min(.09, ax ? ez : ex)), b = Math.max(-.05, Math.min(.05, ax ? ex : ez)), w = this.st[i] === 1 ? 1.1 : .72; this.lat[i] = Math.max(-w, Math.min(w, this.lat[i] + a)); if (this.st[i] !== 1 || Math.abs(r + b) > W + .42) this.m[i] += b; }
       this.v[i] += Math.max(-.32, Math.min(.16, want - this.v[i])); if (this.v[i] < .03) this.v[i] = 0; this.m[i] += this.v[i] * d * PDT; }
     this.place(); }
   place() { for (let i = 0; i < this.n; i++) { const ax = this.ax[i], LM = ax ? LX : LZ; let m = this.m[i]; if (ax ? m >= LX : m > 0) { this.m[i] = m -= LM; } else if (ax ? m < 0 : m <= -LZ) { this.m[i] = m += LM; } const f = this.f[i] + this.lat[i]; let x = ax ? m : mod(f, LX), z = ax ? -mod(-f, LZ) : m; if (ax ? Math.abs(this.f[i]) > LZ : false) this.f[i] = -mod(-this.f[i], LZ);
       if (x - this.x[i] > LX / 2) { this.px[i] += LX; this.wx[i]--; } else if (this.x[i] - x > LX / 2) { this.px[i] -= LX; this.wx[i]++; } if (z - this.z[i] > LZ / 2) { this.pz[i] += LZ; this.wz[i]--; } else if (this.z[i] - z > LZ / 2) { this.pz[i] -= LZ; this.wz[i]++; }
       const ux = x - this.px[i], uz = z - this.pz[i], sp = Math.sqrt(ux * ux + uz * uz) / PDT, to = ax ? this.d[i] * Math.PI / 2 : this.d[i] > 0 ? 0 : Math.PI; let e = to - this.h[i]; e = mod(e + Math.PI, 2 * Math.PI) - Math.PI; this.h[i] += e * .34; this.x[i] = x; this.z[i] = z; this.ph[i] += Math.min(2, sp) * 4.9 * PDT; } }
   bucket() { const H = this.head; H.fill(-1); for (let i = 0; i < this.n; i++) { const x = this.x[i], z = -this.z[i], k = Math.round(x / COL), u = Math.abs(x - k * COL), b = u < halfOf(mod(k, KT)) + .05 ? (mod(k, KT) * JT + mod(Math.floor((z + 14) / BLOCK), JT)) * 2 : (mod(Math.floor(x / COL), KT) * JT + mod(Math.round(z / BLOCK), JT)) * 2 + 1; this.link[i] = H[b]; H[b] = i; } }
-  // pavement height under a point of the tile
-  lift(x, z) { const k = Math.round(x / COL), a = Math.abs(x - k * COL) - walkOf(mod(k, KT)), j = Math.round(-z / BLOCK), b = Math.abs(z + j * BLOCK) - WALK; return .155 * ss(0, .35, Math.min(a, b)); }
+  // pavement height under a point of the city
+  lift(x, z) { const k = Math.round(x / COL), a = Math.abs(x - k * COL) - walkOf(k), j = Math.round(-z / BLOCK), b = Math.abs(z + j * BLOCK) - WALK; return .155 * ss(0, .35, Math.min(a, b)); }
 }
+// In the tile every fourth street is as wide as the main one, in the city only the main one is. WIDE holds how far apart the same place
+// really is from the middle of such a street: its walkers move over to the narrower pavement. Returns the place, slope() how much it is squeezed there
+const NW = [[0, 0], [WALK, SIDE_WALK], [HALF, SIDE_HALF], [HALF + 7, HALF + 7]];
+export const squeezed = (x) => { const k = Math.round(x / COL); return k !== 0 && k % KT === 0; };
+export const narrow = (x) => { const c = Math.round(x / COL) * COL, r = Math.abs(x - c); for (let i = 1; i < 4; i++) { const a = NW[i - 1], b = NW[i]; if (r < b[0]) return c + Math.sign(x - c) * (a[1] + (r - a[0]) / (b[0] - a[0]) * (b[1] - a[1])); } return x; };
+export const slope = (x) => { const r = Math.abs(x - Math.round(x / COL) * COL); for (let i = 1; i < 4; i++) if (r < NW[i][0]) return (NW[i][1] - NW[i - 1][1]) / (NW[i][0] - NW[i - 1][0]); return 1; };
