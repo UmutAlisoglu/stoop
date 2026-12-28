@@ -15,9 +15,9 @@
   #load img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
   #load::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(17,11,18,.78),rgba(17,11,18,.52) 32%,rgba(17,11,18,0) 62%),linear-gradient(0deg,rgba(17,11,18,.55),rgba(17,11,18,0) 26%)}
   #load>div{position:absolute;z-index:1;inset:0;box-sizing:border-box;padding:calc(clamp(24px,5.2vw,120px) + min(17vh,14vw)) clamp(24px,5.2vw,120px) 0}
-  @media (max-aspect-ratio:1/1){#load>div{padding-top:calc(50vh + clamp(24px,5.2vw,120px))}}
+  @media (max-aspect-ratio:1/1){#load>div{padding-top:calc(50vh + clamp(24px,5.2vw,120px))}#load>div b{max-width:24em}#load img{object-position:66% 0}#load::after{background:linear-gradient(0deg,rgba(17,11,18,.9),rgba(17,11,18,.72) 34%,rgba(17,11,18,0) 66%)}}
   #load h1{font:600 clamp(72px,10.5vw,280px)/.84 "Bahnschrift","DIN Alternate","Avenir Next Condensed","Roboto Condensed","Arial Narrow",system-ui,sans-serif;letter-spacing:-.025em;margin:0 0 .2em -.04em}
-  #load b{font-weight:400}#load i{display:block;max-width:31em;height:3px;border-radius:2px;background:rgba(255,240,218,.25);margin:.7em 0 0;overflow:hidden}#load i u{display:block;height:100%;width:0;background:#ffb566;transition:width .25s}
+  #load b{font-weight:400;display:block;max-width:min(24em,34vw);text-shadow:0 1px 6px rgba(17,11,18,.7)}#load i{display:block;max-width:31em;height:3px;border-radius:2px;background:rgba(255,240,218,.25);margin:.7em 0 0;overflow:hidden}#load i u{display:block;height:100%;width:0;background:#ffb566;transition:width .25s}
   #bar{position:absolute;left:24px;right:24px;bottom:18px;display:flex;gap:14px;align-items:center;opacity:0;transition:opacity .25s;text-shadow:0 1px 3px #000}
   body.ui #bar,#bar:focus-within{opacity:1}body:not(.ui):not(.wait){cursor:none}
   #bar button{background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:6px 4px}#bar button:focus-visible,#bar input:focus-visible{outline:2px solid #ffb566;outline-offset:3px}
