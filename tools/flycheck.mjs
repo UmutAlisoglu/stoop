@@ -7,7 +7,7 @@ const R = {
   stoop: { t: [20.4, 21.5, 23, 24.5, 26, 27, 28, 29.5], init: 'D(f,[2,560,60],[0,0,-1],18)', js: `(t,f)=>{ const y=f.S.p.y; if(y>125&&!window.__pull)A(f,0,-1,-.25); else { window.__pull=1; A(f,-f.S.p.x*.01,y<14?.05:-.12,-1); } return I({tuck:y>40&&!window.__pull?1:0}); }` },
   side: { t: [20.3, 21, 22, 23, 24, 25, 26, 27], init: 'D(f,[0,28,-40],[0,0,-1],34)', js: `(t,f)=>{ if(t<20.9)A(f,0,0,-1); else A(f,1,f.S.p.y>16?-.05:.03,(-120-f.S.p.z)*.03); return I({flare:t>20.9&&t<21.7?1:0,flap:t>22.5?.7:0}); }` },
   turn: { t: [20.2, 20.5, 20.8, 21.1, 21.5, 22, 22.6, 23.4], init: 'D(f,[104,70,-60],[0,0,-1],40)', js: `(t,f)=>{ if(t>20.3)A(f,-1,-.1,(-120-f.S.p.z)*.03); return I({roll:t>22.1&&t<22.13?1:0,flare:t>20.3&&t<20.9?1:0}); }` },
-  crash: { t: [20.2, 20.5, 20.7, 20.9, 21.2, 21.8, 22.5, 24], init: 'D(f,[0,40,-60],[.8,0,-.6],30)', js: `(t,f)=>I({})` },
+  crash: { t: [20.2, 20.5, 20.7, 20.9, 21.2, 21.8, 22.5, 24], init: 'f.assist=0; D(f,[0,40,-50],[.9,0,-.43],34)', js: `(t,f)=>I({})` },
   perch: { t: [20.3, 21, 22, 23, 24, 25, 26, 27.5], init: '{ const w=__perch(f); f.sit(w.p,w.dir); }', js: `(t,f)=>{ if(t<21.5)A(f,f.d.x,-.1,f.d.z); else if(t<23)A(f,f.d.x*.6-1*.5,-.2,-.8); else A(f,0,t<25.2?-.8:.1,-1); return I({tuck:t>23.6&&t<25?1:0,back:t>26.6}); }` },
 };
 const a = process.argv.slice(2), big = a.includes('--big'), only = (a.find((x) => !x.startsWith('-')) || Object.keys(R).join(',')).split(',');
