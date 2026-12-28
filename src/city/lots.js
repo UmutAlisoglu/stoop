@@ -46,7 +46,8 @@ export function lotsOf(i, j) {
       const r = R(), r2 = R();
       if (tower) h = st === 'white' || st === 'balcony' ? 58 + r * 60 : 74 + 52 * r + (30 + 300 * D.d) * Math.pow(r2, 1.55);
       else h = { walkup: 15 + 7 * r, brown: 13 + 4.5 * r, iron: 19 + 13 * r, garage: 14 + 14 * r, loft: 26 + 34 * r * (.6 + D.d), brick: 20 + 40 * r * r2 + 26 * D.d * r, white: 34 + 34 * r, balcony: 36 + 34 * r, ribbon: 24 + 44 * r * (.5 + D.d), deco: 32 + 44 * r + 34 * D.d * r2, granite: 30 + 50 * r * (.5 + D.d), pomo: 34 + 60 * r * (.4 + D.d), bronze: 46 + 60 * r }[st];
-      if (o.max) h = Math.min(h, o.max * (.8 + .2 * R())); h = Math.min(h, Math.max(4.2, W) * (tower ? 11.5 : 6)); if (h > cap) { h = cap * (.72 + .28 * R()); if (GLASS_STYLE.has(st) || st === 'pomo') st = 'ribbon'; }
+      const giant = tower && W > 21 && !o.max && (hash(Math.round(x0), Math.round(z0), 31) & 1023) < 175; /* the few that stand out of the haze and draw the skyline */ if (giant) { h = 215 + (hash(Math.round(x0), Math.round(z0), 32) & 255) / 255 * 165; if (!TALL.has(st) || st === 'ribbon') st = 'deco'; }
+      if (o.max) h = Math.min(h, o.max * (.8 + .2 * R())); h = Math.min(h, Math.max(4.2, W) * (giant ? 13.5 : tower ? 11.5 : 6)); if (h > cap) { h = cap * (.72 + .28 * R()); if (GLASS_STYLE.has(st) || st === 'pomo') st = 'ribbon'; }
       h = snap(st, h, st === 'brown' ? 0 : 5.2);
     } while (++n < 7 && ((st === last && !(st === 'brown' && R() < .75)) || Math.abs(h - lastH) < 2.6 && st !== 'brown'));
     if (h > 120 && !TALL.has(st) && st !== 'white' && st !== 'balcony') st = 'deco'; last = st; lastH = h; const L = { x0, x1, z0, z1, h, tiers: null, style: st, seed: Math.floor(R() * 4096) / 4096 + 1 / 9000 }; out.push(L); return L; };
