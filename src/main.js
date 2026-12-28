@@ -43,7 +43,7 @@ async function init() {
   const dyn = []; scene.traverse((o) => { if (o.userData.dynamic && o.visible) { o.visible = false; dyn.push(o); } });
   dome.visible = false; await step('Casting the low sun', .72, () => buildSunShadow(renderer, scene)); watch(scene); dome.visible = true; dyn.forEach((o) => (o.visible = true));
   volume = await step('Bouncing light through the street', .8, () => buildVolume(renderer, street.emit));
-  window.__city = cast.city = city; cast.street = street; updaters.push((t, tp, c) => followLight(c.position, !post.live)); if (city.update) updaters.push((t, tp, c) => city.update(c.position, c));
+  window.__city = cast.city = city; cast.street = street; updaters.push((t, tp, c) => followLight(c.position, !post.live, !post.still)); if (city.update) updaters.push((t, tp, c) => city.update(c.position, c));
 }
 
 // ------------------------------------------------ one sample of the shot at time t (velocity measured against tPrev)
@@ -64,10 +64,10 @@ const SHUTTER = 1 / 90; // seconds the virtual shutter stays open
 // offline quality: true sub-frame accumulation across the shutter
 // The pixel offsets use the R2 sequence: a base-2 one alternates left and right, locks onto the motion and leaves stepped ghosts.
 // Each sub-frame is smeared over several time steps, so neighbours overlap into an even streak with soft shutter edges.
-function still(t, n) { post.live = false; post.size(1); let tex; for (let i = 0; i < n; i++) { const a = t + ((i + .5) / n - .5) * SHUTTER; sample(a, a - SHUTTER / n, (.5 + i * .7548776662) % 1, (.5 + i * .5698402910) % 1); post.blur(post.C.textures[0], n > 3 ? Math.min(6, Math.max(2, n / 3)) : 1, post.B); tex = post.accumulate(post.B.texture, 1 / n, i === 0); } setCam(t); let occ = 0; for (let k = -3; k <= 3; k++) { view.camera(t + k * .02, cam); occ += sunOcc(cam.position) / 7; } setCam(t); sunScreen(sunS); sunS.z = sunS.z || occ > 0 ? occ : 0; const p = sunS; if (Math.abs(p.x - .5) > .75 || Math.abs(p.y - .5) > .75) p.z = 0; post.final(tex, view.exposure(t), sunS, t); }
+function still(t, n) { post.live = false; post.still = true; post.size(1); let tex; for (let i = 0; i < n; i++) { const a = t + ((i + .5) / n - .5) * SHUTTER; sample(a, a - SHUTTER / n, (.5 + i * .7548776662) % 1, (.5 + i * .5698402910) % 1); post.blur(post.C.textures[0], n > 3 ? Math.min(6, Math.max(2, n / 3)) : 1, post.B); tex = post.accumulate(post.B.texture, 1 / n, i === 0); } setCam(t); let occ = 0; for (let k = -3; k <= 3; k++) { view.camera(t + k * .02, cam); occ += sunOcc(cam.position) / 7; } setCam(t); sunScreen(sunS); sunS.z = sunS.z || occ > 0 ? occ : 0; const p = sunS; if (Math.abs(p.x - .5) > .75 || Math.abs(p.y - .5) > .75) p.z = 0; post.final(tex, view.exposure(t), sunS, t); }
 
 // realtime quality: one sample per displayed frame, temporal AA, velocity-buffer motion blur
-function live(t, tPrev) { post.live = !post.reset; post.size(); sample(t, tPrev); const h = post.taa(); post.blur(h, SHUTTER / Math.max(t - tPrev, 1e-3), post.B); sunScreen(sunS); sunSm += (sunS.z - sunSm) * .25; sunS.z = sunSm; post.final(post.B.texture, view.exposure(t), sunS, t); }
+function live(t, tPrev) { post.live = !post.reset; post.still = false; post.size(); sample(t, tPrev); const h = post.taa(); post.blur(h, SHUTTER / Math.max(t - tPrev, 1e-3), post.B); sunScreen(sunS); sunSm += (sunS.z - sunSm) * .25; sunS.z = sunSm; post.final(post.B.texture, view.exposure(t), sunS, t); }
 
 let dyn = 1; // resolution multiplier, lowered when the GPU cannot hold the display rate
 function resize() { let w, h; if (CAPTURE) { w = +Q.get('w') || 1920; h = +Q.get('h') || 1080; } else { const W = innerWidth, H = innerHeight; let cw = W, ch = Math.round(W * 9 / 16); if (ch > H) { ch = H; cw = Math.round(H * 16 / 9); } if (view.fill) { cw = W; ch = H; } const s = clamp((+Q.get('scale') || Math.min(devicePixelRatio, 1.5)), .3, 3); w = Math.round(cw * s); h = Math.round(ch * s); const cap = Math.min(1, 2560 / w); w = Math.round(w * cap); h = Math.round(h * cap); canvas.style.width = cw + 'px'; canvas.style.height = ch + 'px'; } renderer.setSize(w, h, false); post.dyn = dyn; post.resize(w, h); }
