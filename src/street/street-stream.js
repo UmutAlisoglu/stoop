@@ -8,8 +8,8 @@ import { rng } from '../engine/core.js';
 // so flying through the city allocates nothing once the slots have grown to size.
 const NK = EXTENT.x * 2 + 1, NJ = EXTENT.j1 - EXTENT.j0 + 1, Z4 = [0, 0, 0, 0];
 class Slot { constructor() { this.L = []; this.seg = null; } // L: one growing list of records per kind
-  add(kind, x, y, z, ry = 0, I = Z4, T = Z4, sx = 1, sy = sx, sz = sx) { let l = this.L[kind.id]; if (!l) l = this.L[kind.id] = { kind, n: 0, A: new Float32Array(REC * 16) }; if ((l.n + 1) * REC > l.A.length) { const B = new Float32Array(l.A.length * 2); B.set(l.A); l.A = B; } record(l.A, l.n++ * REC, x, y, z, ry, I, T, sx, sy, sz); }
-  clear() { for (let i = 0; i < this.L.length; i++) if (this.L[i]) this.L[i].n = 0; } }
+  add(kind, x, y, z, ry = 0, I = Z4, T = Z4, sx = 1, sy = sx, sz = sx) { let l = this.L[kind.id]; if (!l) l = this.L[kind.id] = { kind, n: 0, C: null, A: new Float32Array(REC * 16) }; if ((l.n + 1) * REC > l.A.length) { const B = new Float32Array(l.A.length * 2); B.set(l.A); l.A = B; } record(l.A, l.n++ * REC, x, y, z, ry, I, T, sx, sy, sz); }
+  clear() { for (let i = 0; i < this.L.length; i++) if (this.L[i]) { this.L[i].n = 0; this.L[i].C = null; } } }
 
 const PT = new Float64Array(2); // the point sees() looks for
 export class Streets {
@@ -42,7 +42,7 @@ export class Streets {
   dist(s, c) { const x = Math.max(s.x0 - c.x, c.x - s.x1, 0), z = Math.max(s.z0 - c.z, c.z - s.z1, 0); return Math.sqrt(x * x + z * z + c.y * c.y); }
 
   // list what can be seen, load what is near. `cut`: the camera jumped, so everything needed is loaded at once
-  update(cam, cut) {
+  update(cam, cut, all) {
     this.clock++; const kc = Math.round(cam.x / COL), jc = Math.round(-cam.z / BLOCK), R = this.far, rk = Math.ceil(R / COL), rj = Math.ceil(R / BLOCK), want = this.want; let nv = 0, nw = 0;
     const k0 = Math.max(-EXTENT.x, kc - rk), k1 = Math.min(EXTENT.x, kc + rk), j0 = Math.max(EXTENT.j0, jc - rj), j1 = Math.min(EXTENT.j1, jc + rj);
     for (let k = k0; k <= k1; k++) for (let j = j0; j <= j1; j++) for (let a = 0; a < 2; a++) { const s = this.map[((k + EXTENT.x) * NJ + (j - EXTENT.j0)) * 2 + a]; if (!s) continue; const dx = Math.max(s.x0 - cam.x, cam.x - s.x1, 0), dz = Math.max(s.z0 - cam.z, cam.z - s.z1, 0), d = s.d = Math.sqrt(dx * dx + dz * dz + cam.y * cam.y); if (d > R) continue;
@@ -51,10 +51,10 @@ export class Streets {
       if (d < 40) s.open = 45; else if (cut) { s.open = 0; for (let q = 0; q < 3 && !s.open; q++) { if (this.test(s, 7)) s.open = 45; this.clock++; } this.clock -= 3; } else { const nr = d < this.near, e = nr ? 3 : 12; if (!s.on || (this.clock + s.id) % e === 0) { if (this.test(s, nr ? 7 : 3)) s.open = 45; else if (s.open > 0) s.open -= nr ? 3 : 12; } }
       s.on = true; if (s.open > 0) this.vis[nv++] = s; }
     this.nv = nv;
-    if (nw) { let n = cut ? 1e3 : 2; if (cut) { want.length = nw; want.sort((a, b) => b.d - a.d); } while (n-- > 0 && nw) { let b = nw - 1; if (!cut) for (let i = 0; i < nw; i++) if (want[i].d - want[i].open * 4 < want[b].d - want[b].open * 4) b = i; const s = want[b]; want[b] = want[--nw]; if (!this.load(s, cam)) break; } } }
+    if (nw) { let n = cut || all ? 1e3 : 2; if (cut || all) { want.length = nw; want.sort((a, b) => b.d - a.d); } while (n-- > 0 && nw) { let b = nw - 1; if (!cut && !all) for (let i = 0; i < nw; i++) if (want[i].d - want[i].open * 4 < want[b].d - want[b].open * 4) b = i; const s = want[b]; want[b] = want[--nw]; if (!this.load(s, cam)) break; } } }
   // furnishes every street of the city behind the loading bar. Afterwards each segment has a slot of its own and nothing is loaded in flight
   async loadAll(tick) { let t0 = performance.now(), i = 0; while (this.slots.length < this.list.length) { const q = new Slot(); this.slots.push(q); this.free.push(q); } const c = { x: 0, y: 0, z: 0 }; for (const s of this.list) { if (!s.slot) this.load(s, c); i++; if (tick && performance.now() - t0 > 40) { await tick(i / this.list.length); t0 = performance.now(); } } for (const q of this.slots) for (const l of q.L) if (l && l.A.length > l.n * REC) l.A = l.A.slice(0, Math.max(1, l.n) * REC); this.all = true; }
   load(s, cam) { let slot = this.free.pop(); if (!slot) { let w = null, wd = -1; for (const q of this.slots) { const d = this.dist(q.seg, cam); if (d > wd) { wd = d; w = q; } } if (wd <= s.d + 20) return false; w.seg.slot = null; slot = w; } slot.clear(); slot.seg = s; s.slot = slot; const R = rng(s.seed); for (const g of this.gen) g(slot, s, R); return true; }
   // write the furniture of every visible segment into the pools
-  draw() { const k = Math.sqrt(eye.k2); for (let i = 0; i < this.nv; i++) { const s = this.vis[i], q = s.slot; if (!q) continue; const d = s.d * k; for (let e = 0; e < q.L.length; e++) { const l = q.L[e]; if (!l || !l.n || d > l.kind.far) continue; const K = l.kind, A = l.A; for (let o = 0, m = l.n * REC; o < m; o += REC) K.put(A, o); } } }
+  draw() { const k = Math.sqrt(eye.k2); for (let i = 0; i < this.nv; i++) { const s = this.vis[i], q = s.slot; if (!q) continue; const d = s.d * k; for (let e = 0; e < q.L.length; e++) { const l = q.L[e]; if (!l || !l.n || d > l.kind.far) continue; const K = l.kind, A = l.A; if (K.many) { K.many(l); continue; } for (let o = 0, m = l.n * REC; o < m; o += REC) K.put(A, o); } } }
 }

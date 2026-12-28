@@ -3,7 +3,7 @@ import { KT, JT, LX, LZ, phase, walkX, walkZ } from './street-sim.js';
 
 // Pedestrians on the same 4 x 4 block tile as the traffic. They walk along lines on the pavement, choose a way at each corner,
 // wait at the kerb, cross when the figure is white and step around each other. A function of time alone, like the cars.
-export const PDT = .1; const N = 1500, CELL = 1.6, GX = Math.ceil(LX / CELL), GZ = Math.ceil(LZ / CELL), mod = (a, n) => ((a % n) + n) % n, ss = (a, b, x) => { x = (x - a) / (b - a); x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); };
+export const PDT = .1; const N = 1500, CELL = 1.6, GX = Math.ceil(LX / CELL), GZ = Math.ceil(LZ / CELL), mod = (a, n) => (a >= 0 ? (a < n ? a : a % n) : a >= -n ? (a + n) % n : ((a % n) + n) % n), ss = (a, b, x) => { x = (x - a) / (b - a); x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); };
 // where people walk, seen from the middle of the street: clear of kerb furniture and of what stands by the windows
 const band = (k) => (mod(k, KT) === 0 ? [10.8, 13.1] : [7.05, 8.15]), BX = [10.95, 13.0];
 export class Crowd {
