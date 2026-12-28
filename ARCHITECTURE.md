@@ -52,6 +52,7 @@ Need something in a folder you do not own? Make the smallest possible edit, keep
 - `node tools/compare.mjs` renders 16 frames of the shot and compares them with the reference. Must say "unchanged", or be a deliberate improvement you looked at.
 - `node tools/views.mjs [names]` renders 16 places a player can fly to into `renders/views`. `--big` for 2560x1440, `--bench` for milliseconds.
 - `node tools/capture.mjs --t 5 --size 2560x1440 --sub 12 --out renders/x` for single frames. `--query game=1` opens the game.
+- `src/life/falcon-portrait.js` holds fixed close-up cameras for the falcon; its first lines say how to call it.
 - `node tools/tour.mjs --solo` flies through the city in real time and lists every late frame. `node tools/cold.mjs` measures a first visit with empty caches. `node tools/menus.mjs` clicks through all menus and takes pictures. `flighttest`, `playtest` and `soundtest` check flight, controls and sound.
 - The graphics card is shared. Captures queue by themselves (two at a time); run one at a time, use crops and few frames, and `--bench` only when you need numbers.
 - First run `npm run dev` in the background once; your copy has its own port.

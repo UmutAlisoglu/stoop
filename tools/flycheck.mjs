@@ -8,6 +8,7 @@ const R = {
   side: { t: [20.3, 21, 22, 23, 24, 25, 26, 27], init: 'D(f,[0,28,-40],[0,0,-1],34)', js: `(t,f)=>{ if(t<20.9)A(f,0,0,-1); else A(f,1,f.S.p.y>16?-.05:.03,(-120-f.S.p.z)*.03); return I({flare:t>20.9&&t<21.7?1:0,flap:t>22.5?.7:0}); }` },
   turn: { t: [20.2, 20.5, 20.8, 21.1, 21.5, 22, 22.6, 23.4], init: 'D(f,[104,70,-60],[0,0,-1],40)', js: `(t,f)=>{ if(t>20.3)A(f,-1,-.1,(-120-f.S.p.z)*.03); return I({roll:t>22.1&&t<22.13?1:0,flare:t>20.3&&t<20.9?1:0}); }` },
   crash: { t: [20.2, 20.5, 20.7, 20.9, 21.2, 21.8, 22.5, 24], init: 'f.assist=0; D(f,[0,40,-50],[.9,0,-.43],34)', js: `(t,f)=>I({})` },
+  sit: { t: [20.3, 22, 24.5, 27, 29, 31], init: '{ const w=__perch(f); f.sit(w.p,w.dir); }', js: `(t,f)=>{ if(t<25)A(f,f.d.x,-.1,f.d.z); else if(t<28)A(f,f.d.x*.3-f.d.z*.9,-.12,f.d.z*.3+f.d.x*.9); return I({back:t>28}); }` },
   perch: { t: [20.3, 21, 22, 23, 24, 25, 26, 27.5], init: '{ const w=__perch(f); f.sit(w.p,w.dir); }', js: `(t,f)=>{ if(t<21.5)A(f,f.d.x,-.1,f.d.z); else if(t<23)A(f,f.d.x*.6-1*.5,-.2,-.8); else A(f,0,t<25.2?-.8:.1,-1); return I({tuck:t>23.6&&t<25?1:0,back:t>26.6}); }` },
 };
 const a = process.argv.slice(2), big = a.includes('--big'), only = (a.find((x) => !x.startsWith('-')) || Object.keys(R).join(',')).split(',');
