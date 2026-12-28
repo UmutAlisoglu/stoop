@@ -14,7 +14,7 @@ const mod = (a, n) => ((a % n) + n) % n, fr = (v) => v - Math.floor(v);
 
 export function buildTraffic(group, fxg, td, streets, game) {
   const R = rng(4242), dec = decals(), mats = {}; for (const k of TN) mats[k] = [carMat(k, dec), carMat(k, dec, true)];
-  const fm = farMat(), farP = [0, 1, 2].map((i) => new Pool(group, farGeo(i), fm, 500, 'car-far' + i)), bare = [0, 1].map((i) => new Pool(group, farGeo(i * 2, 1), fm, i ? 900 : 2600, 'car-dot' + i)), sil = { sedan: 0, csuv: 1, mini: 1, fsuv: 1, van: 2, bus: 2, cab: 2 };
+  const fm = farMat(), farP = [0, 1, 2].map((i) => new Pool(group, farGeo(i), fm, 500, 'car-far' + i)), bare = [0, 1].map((i) => new Pool(group, farGeo(i * 2, 1), fm, i ? 900 : 4000, 'car-dot' + i)), sil = { sedan: 0, csuv: 1, mini: 1, fsuv: 1, van: 2, bus: 2, cab: 2 };
   const body = TN.map((k) => new Kind(group, k, [{ geo: carGeo(k, 0), mat: mats[k][0], to: game ? 20 : 22, cap: 24 }, { geo: carGeo(k, 1), mat: mats[k][0], to: game ? 62 : 85, cap: 90 }, { geo: carGeo(k, 2), mat: mats[k][1], to: game ? 140 : 175, cap: 120 }, { pool: farP[sil[k]], to: 620, scale: [TYPES[k].W, TYPES[k].H, TYPES[k].L] }, { pool: bare[sil[k] >> 1], to: 3200, scale: [TYPES[k].W, TYPES[k].H, TYPES[k].L] }], TYPES[k].L / 2 + 1, .8));
   // one roof sign and one advertising board fit every cab: they are set on its roof
   const S0 = TYPES.sedan, gear = [0, 1].map((ad) => new Kind(group, 'gear' + ad, [{ geo: taxiGear(S0, ad, 0), mat: mats.sedan[0], to: game ? 36 : 46, cap: 60 }, { geo: taxiGear(S0, ad, 1), mat: mats.sedan[0], to: game ? 230 : 300, cap: 300 }], 1.2, 1.6)), lift = TT.map((T) => [-.22, .10].map((z) => roofAt(T, z) - roofAt(S0, z)));
@@ -73,7 +73,8 @@ export function buildTraffic(group, fxg, td, streets, game) {
       else if (vx) { x += vx * t; const W = c.wrap; x = ((x + W) % (2 * W) + 2 * W) % (2 * W) - W; }
       else if (c.path) { const dz = c.path(t); vz = (c.path(t + .01) - dz) / .01; br = vz !== 0 && Math.abs(vz) < 8.4 || t >= c.T0 ? 1 : 0; z += dz; }
       A[0] = x; A[2] = z; A[3] = cs; A[4] = n; A[8] = c.col[0]; A[9] = c.col[1]; A[10] = c.col[2]; A[11] = c.kind; A[12] = vx; A[13] = vz; A[14] = br + 2 * code; A[15] = c.seed; draw(c.ty, c.cab ? 1 : 0, c.parked ? 0 : 1, vx || vz || c.path || c.sim >= 0 ? 1 : 0, br); }
-    for (let i = 0; i < streets.nv; i++) segCars(streets.vis[i]); };
+    /* from high up the haze swallows far cars: 12,000 of them cost 5 ms and changed no pixel anyone could see */ const far = (3200 - 1900 * Math.min(1, Math.max(0, (eye.y - 140) / 260))) / Math.sqrt(eye.k2);
+    for (let i = 0; i < streets.nv; i++) if (streets.vis[i].d < far) segCars(streets.vis[i]); };
   const run = (t) => { sim.run(t); if (main) main.run(t); };
   return { tick, run, all, sim, main, cast, fx };
 }
