@@ -21,7 +21,7 @@ function foldCurve(a, b, w, cam, roll, out = 0) { const P0 = foldPt(a), P2 = fol
 
 // ------------------------------------------------ skeletal key poses: bone directions, feather directions at elbow / wrist / hand tip, wing-surface normals there
 const K = (...v) => { const o = new Float64Array(27); v.forEach((x, i) => { const n = norm(x); o[i * 3] = n[0]; o[i * 3 + 1] = n[1]; o[i * 3 + 2] = n[2]; }); return o; };
-const POSE = {
+export const POSE = {
   fold: K([.24, -.16, .95], [.10, -.02, -.99], [.02, -.10, .99], [-.14, .02, .98], [-.06, -.02, .99], [-.03, -.04, .99], [.55, .83, 0], [.92, .38, 0], [.99, .1, 0]),
   half: K([.60, .16, .78], [.60, .16, -.78], [.56, -.02, .83], [-.02, -.08, 1], [.16, -.04, .98], [.50, -.06, .86], [-.22, .97, .06], [-.10, .98, .06], [.12, .98, .02]),
   // tipping over into the stoop: arms drooped, wrists forward, hands already trailing along the body
@@ -37,12 +37,17 @@ const slerpTo = (o, k, a, i, j, t) => { const ax = a[i], ay = a[i + 1], az = a[i
 const S0 = [4.2, 1.9, -5.0], BONE = [7.4, 9.0, 6.8];
 export const tailPivot = [0, .42, 9.4];
 
-// c: { o: opening 0..1, g: glide blend, b1,b2,b3: stroke angles, load, alula }
-function solve(c) {
+// the shot's controls for one wing, turned into 9 directions. c: { o: opening 0..1, g: glide blend, b1,b2,b3: stroke angles, fold2 }
+export function wingV(c, V) {
   if (c.o < .45 || c.tip) nl(V, POSE.fold, c.tip ? POSE.tip : POSE.half, clamp(c.o / .45)); else nl(V, POSE.half, POSE.full, (c.o - .45) / .55); if (c.g > 0) { nl(V2, V, POSE.glide, c.g); V.set(V2); }
   if (c.fold2) { nl(V2, V, POSE.half, c.fold2); V.set(V2); }
-  for (const i of [0, 9, 18]) rotZ(V, i, c.b1); for (const i of [3, 12, 21]) rotZ(V, i, c.b2); for (const i of [6, 15, 24]) rotZ(V, i, c.b3);
-  const S = S0, E = [S[0] + V[0] * BONE[0], S[1] + V[1] * BONE[0], S[2] + V[2] * BONE[0]], W = [E[0] + V[3] * BONE[1], E[1] + V[4] * BONE[1], E[2] + V[5] * BONE[1]], H = [W[0] + V[6] * BONE[2], W[1] + V[7] * BONE[2], W[2] + V[8] * BONE[2]];
+  for (const i of [0, 9, 18]) rotZ(V, i, c.b1); for (const i of [3, 12, 21]) rotZ(V, i, c.b2); for (const i of [6, 15, 24]) rotZ(V, i, c.b3); return V;
+}
+// place the 28 quills. The live bird brings its own directions in c.V, plus load and alula
+const E = [0, 0, 0], W = [0, 0, 0], H = [0, 0, 0];
+function solve(c) {
+  if (c.V) V.set(c.V); else wingV(c, V);
+  const S = S0; for (let i = 0; i < 3; i++) { E[i] = S[i] + V[i] * BONE[0]; W[i] = E[i] + V[3 + i] * BONE[1]; H[i] = W[i] + V[6 + i] * BONE[2]; }
   c.S = S; c.E = E; c.W = W; c.H = H;
   for (let q = 0; q < NQ; q++) { const k = q * QS; let A, B, f, L; // f along bone, L along leading edge
     if (q < 4) { A = S; B = E; f = .40 + .165 * q; slerpTo(QF, k + 3, V, 9, 12, q * .012); slerpTo(QF, k + 6, V, 18, 21, 0); }
@@ -118,7 +123,7 @@ export function poseWings(REC, ctl, out, off, stride) {
     }
   }
   // shanks follow the feet
-  for (const r of REC) if (r.t === 'l') { const A = ctl.ankle, sd = r.sd, ax = A[0], ay = A[1], az = A[2], hx = 2.5, hy = -2.3, hz = 1.0; let dx = ax - hx, dy = ay - hy, dz = az - hz; const D = Math.hypot(dx, dy, dz); dx /= D; dy /= D; dz /= D; const s = r.s, rad = lerp(1.5, .42, Math.pow(s, .8)); const ul = Math.hypot(dy, dz), uy = -dz / ul, uz = dy / ul, vx = dy * uz - dz * uy, vy = -dx * uz, vz = dx * uy, c = Math.cos(r.th), sn = Math.sin(r.th); const nx = c * 1 * ul + sn * 0, ny = sn * uy - c * dx * dy / ul, nz = sn * uz - c * dx * dz / ul; const x = hx + dx * D * s, y = hy + dy * D * s, z = hz + dz * D * s, L = r.L; c0[0] = x + nx * rad; c0[1] = y + ny * rad; c0[2] = z + nz * rad; c0[3] = r.w; c0[8] = c0[0] + dx * L - nx * .10; c0[9] = c0[1] + dy * L - ny * .10; c0[10] = c0[2] + dz * L - nz * .10; c0[4] = (c0[0] + c0[8]) / 2 + nx * .12; c0[5] = (c0[1] + c0[9]) / 2 + ny * .12; c0[6] = (c0[2] + c0[10]) / 2 + nz * .12; c0[7] = .2; c0[11] = 0; c0[12] = c0[16] = nx; c0[13] = c0[17] = ny; c0[14] = c0[18] = nz; put(r.id, c0, sd); }
+  for (const r of REC) if (r.t === 'l') { const sd = r.sd, A = ctl.ankles ? ctl.ankles[sd > 0 ? 0 : 1] : ctl.ankle, ax = A[0], ay = A[1], az = A[2], hx = 2.5, hy = -2.3, hz = 1.0; let dx = ax - hx, dy = ay - hy, dz = az - hz; const D = Math.hypot(dx, dy, dz); dx /= D; dy /= D; dz /= D; const s = r.s, rad = lerp(1.5, .42, Math.pow(s, .8)); const ul = Math.hypot(dy, dz), uy = -dz / ul, uz = dy / ul, vx = dy * uz - dz * uy, vy = -dx * uz, vz = dx * uy, c = Math.cos(r.th), sn = Math.sin(r.th); const nx = c * 1 * ul + sn * 0, ny = sn * uy - c * dx * dy / ul, nz = sn * uz - c * dx * dz / ul; const x = hx + dx * D * s, y = hy + dy * D * s, z = hz + dz * D * s, L = r.L; c0[0] = x + nx * rad; c0[1] = y + ny * rad; c0[2] = z + nz * rad; c0[3] = r.w; c0[8] = c0[0] + dx * L - nx * .10; c0[9] = c0[1] + dy * L - ny * .10; c0[10] = c0[2] + dz * L - nz * .10; c0[4] = (c0[0] + c0[8]) / 2 + nx * .12; c0[5] = (c0[1] + c0[9]) / 2 + ny * .12; c0[6] = (c0[2] + c0[10]) / 2 + nz * .12; c0[7] = .2; c0[11] = 0; c0[12] = c0[16] = nx; c0[13] = c0[17] = ny; c0[14] = c0[18] = nz; put(r.id, c0, sd); }
   // tail and its coverts
   const T = ctl.tail, cp = Math.cos(T.pitch), sp = Math.sin(T.pitch), ct = Math.cos(T.twist), st = Math.sin(T.twist), pv = tailPivot;
   const rot = (x, y, z, i, w = 1) => { const c = w === 1 ? cp : Math.cos(T.pitch * w), s = w === 1 ? sp : Math.sin(T.pitch * w); const y1 = y * c - z * s, z1 = y * s + z * c; const c2 = w === 1 ? ct : Math.cos(T.twist * w), s2 = w === 1 ? st : Math.sin(T.twist * w); c0[i] = x * c2 - y1 * s2; c0[i + 1] = x * s2 + y1 * c2; c0[i + 2] = z1; };

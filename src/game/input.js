@@ -1,0 +1,19 @@
+// Mouse, keyboard and gamepad become one small command: where to look, and what the wings should do.
+import * as THREE from 'three';
+import { clamp } from '../engine/core.js';
+export class Input {
+  constructor(el) { this.el = el; this.key = new Set(); this.cmd = { tuck: 0, flare: 0, flap: 0, roll: 0, back: false }; this.mx = this.my = 0; this.sens = 1; this.invert = false; this.locked = false; this.sx = this.sy = 0; this.edge = new Set(); this.used = 'mouse'; this.free = null;
+    addEventListener('keydown', (e) => { if (/^(Space|Arrow|Tab)/.test(e.code)) e.preventDefault(); if (!e.repeat) { this.key.add(e.code); this.edge.add(e.code); } if (!/Escape|F\d/.test(e.code)) this.used = 'mouse'; }); addEventListener('keyup', (e) => this.key.delete(e.code)); addEventListener('blur', () => this.key.clear());
+    addEventListener('mousemove', (e) => { if (this.locked) { if (Math.abs(e.movementX) < 400 && Math.abs(e.movementY) < 400) { this.mx += e.movementX; this.my += e.movementY; } } else if (this.free) { this.free.x = (e.clientX / innerWidth) * 2 - 1; this.free.y = (e.clientY / innerHeight) * 2 - 1; } });
+    addEventListener('mousedown', (e) => { if (this.locked || this.free) this.key.add('Mouse' + e.button); }); addEventListener('mouseup', (e) => this.key.delete('Mouse' + e.button)); addEventListener('contextmenu', (e) => e.preventDefault());
+    document.addEventListener('pointerlockchange', () => { this.locked = document.pointerLockElement === el; if (!this.locked) this.key.clear(); this.onlock?.(this.locked); }); }
+  async lock() { this.free = null; try { await this.el.requestPointerLock({ unadjustedMovement: true }); return true; } catch { try { await this.el.requestPointerLock(); return true; } catch { this.free = { x: 0, y: 0 }; return false; } } } /* no pointer lock (embedded pages): the mouse position steers instead */
+  took(code) { const h = this.edge.has(code); this.edge.delete(code); return h; }
+  // turn the aim, fill the command. aim is a unit vector; pitch stays short of straight up and down
+  read(dt, aim) { const k = this.key, c = this.cmd; const on = (...n) => n.some((x) => k.has(x)); let yaw = -this.mx * .0021 * this.sens, pitch = -this.my * .0021 * this.sens * (this.invert ? -1 : 1); this.mx = this.my = 0;
+    const kx = (on('ArrowRight') ? 1 : 0) - (on('ArrowLeft') ? 1 : 0), ky = (on('ArrowUp') ? 1 : 0) - (on('ArrowDown') ? 1 : 0); this.sx += (kx - this.sx) * (1 - Math.exp(-9 * dt)); this.sy += (ky - this.sy) * (1 - Math.exp(-9 * dt)); yaw -= this.sx * 2.1 * dt; pitch += this.sy * 1.7 * dt;
+    if (this.free) { const z = (v) => Math.sign(v) * Math.max(0, Math.abs(v) - .06) ** 1.4; yaw -= z(this.free.x) * 2.6 * dt; pitch -= z(this.free.y) * 2 * dt; }
+    c.tuck = on('Space', 'Mouse0') ? 1 : 0; c.flare = on('KeyS', 'Mouse2', 'ShiftLeft') ? 1 : 0; c.flap = on('KeyW') ? 1 : 0; c.back = on('KeyC'); c.roll = this.took('KeyD') ? 1 : this.took('KeyA') ? -1 : 0;
+    const pad = navigator.getGamepads?.().find((p) => p && p.connected && p.mapping === 'standard'); if (pad) { const dz = (v) => Math.sign(v) * Math.max(0, (Math.abs(v) - .12) / .88) ** 1.6, x = dz(pad.axes[0]), y = dz(pad.axes[1]), b = pad.buttons, P = this.pb || (this.pb = []); yaw -= x * 2.7 * dt; pitch += y * 2 * dt * (this.invert ? -1 : 1) * -1; c.tuck = Math.max(c.tuck, b[7].value); c.flare = Math.max(c.flare, b[6].value); if (b[0].pressed) c.flap = 1; if (b[3].pressed) c.back = true; if (b[5].pressed && !P[5]) c.roll = 1; if (b[4].pressed && !P[4]) c.roll = -1; if (b[9].pressed && !P[9]) this.edge.add('Pause'); for (let i = 0; i < b.length; i++) P[i] = b[i].pressed; if (x || y || b.some((q) => q.pressed)) this.used = 'pad'; }
+    if (yaw || pitch) { let p = Math.asin(clamp(aim.y, -1, 1)), a = Math.atan2(-aim.x, -aim.z); a += yaw; p = Math.max(-1.48, Math.min(1.2, p + pitch)); aim.set(-Math.sin(a) * Math.cos(p), Math.sin(p), -Math.cos(a) * Math.cos(p)); } return c; }
+}
