@@ -30,7 +30,7 @@ export function sheets(cfg) {
   return cfg.jobs.map((j) => j.name); }
 // milliseconds on the graphics card, measured with timer queries around the draw calls themselves, so other programs on the machine hardly disturb it
 const wait = (ms) => new Promise((r) => setTimeout(r, ms)), med = (a) => a.slice().sort((x, y) => x - y)[a.length >> 1];
-async function gpuTime(gl, meshes, frame, frames, n = 40) {
+export async function gpuTime(gl, meshes, frame, frames, n = 40) {
   const X = gl.getExtension('EXT_disjoint_timer_query_webgl2'); if (!X) return null; const Q = [], keep = meshes.map((m) => [m.onBeforeRender, m.onAfterRender]); let row;
   meshes.forEach((m) => { m.onBeforeRender = () => { const q = gl.createQuery(); gl.beginQuery(X.TIME_ELAPSED_EXT, q); row.push(q); }; m.onAfterRender = () => gl.endQuery(X.TIME_ELAPSED_EXT); });
   for (let i = 0; i < n; i++) { row = []; Q.push(row); frame(i); if (i % 4 === 3) await wait(0); } meshes.forEach((m, i) => { [m.onBeforeRender, m.onAfterRender] = keep[i]; });

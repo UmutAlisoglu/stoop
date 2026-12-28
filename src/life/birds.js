@@ -33,7 +33,7 @@ out vec3 vP,vN,vL; flat out vec4 vI; out vec4 vM; flat out vec3 vAx;
 void main(){ vec3 n,n2; vec3 p=local(iF.x,iF.z,iPp.w,n),q=local(iF.y,iH.w,iPp.w,n2); vL=p; vec4 w=vec4(iP.xyz+qrot(iQ,p*iP.w),1.),z=vec4(iPp.xyz+qrot(iQp,q*iP.w),1.); vP=w.xyz; vN=qrot(iQ,n); vAx=qrot(iQ,vec3(0,0,-1)); vI=vec4(iG.w,iF.z,iPp.w,0.); vM=aM; vCur=uVP*w; vPrv=uPrevVP*z; gl_Position=uPV*w; }`;
 
 const FS = /* glsl */`
-in vec3 vP,vN,vL; flat in vec4 vI; in vec4 vM; flat in vec3 vAx;
+in vec3 vP,vN,vL; flat in vec4 vI; in vec4 vM; flat in vec3 vAx; uniform float uLive;
 float bx(float x,float a,float b,float s){return smoothstep(a-s,a+s,x)*smoothstep(b+s,b-s,x);}
 void main(){
   float mt=floor(vM.x+.001),idx=fract(vM.x+.001)*100.; float u=vM.y,v=vM.z; vec3 rd=normalize(vP-uCam); float dist=distance(vP,uCam); float px=dist*.0009; bool wing=mt>4.5&&mt<8.5||mt>9.5;
@@ -64,10 +64,14 @@ void main(){
   if(wing&&mt!=7.){ // barbs and shaft
     float f=smoothstep(.0035,.0006,px); c*=1.+f*.16*sin((u*90.-abs(v)*9.)*2.2)*smoothstep(1.,.2,abs(v)); c*=1.-.45*f*smoothstep(.10,.03,abs(v))*(under?.4:1.); c*=1.+.35*f*smoothstep(.82,.96,abs(v)); }
   c*=1.-.35*smoothstep(.0,.02,.012-abs(vL.y+.05))*0.;
+  if(uLive>.001&&mt!=2.&&mt!=3.)c=mix(c,min(c*mix(1.85,1.3,vI.z)+vec3(.004,.005,.007),vec3(.72)),uLive); /* feathers at their real brightness; the shot plays them darker */
   // ---- light: wrapped feather diffuse, vane translucency, neck interference sheen
   vec3 V=-rd; float nl=dot(n,uSunDir),nv=max(dot(n,V),.02); float j=h12(gl_FragCoord.xy+uFrame*3.7); float sv=sunVis(vP,n,j); vec3 irr=ambient(vP,n); vec3 L=c/PI*(irr+uSunCol*sv*max(0.,(nl+.06)/1.06));
   if(trans>0.){ vec3 tc=sqrt(c)*vec3(1.,.92,.80); L+=tc*trans/PI*(ambient(vP,-n)*.45+uSunCol*sv*max(0.,-nl)*.60); float fwd=pow(max(dot(rd,uSunDir),0.),6.); L+=tc*trans*uSunCol*sv*fwd*.07; }
   float rim=pow(1.-nv,3.5); L+=(irr*.10+uSunCol*sv*.055*(.4+.6*sat(dot(rd,uSunDir)+.4)))*rim*(mt==2.?0.:1.); L+=sunSpec(n,V,vec3(.045),rough,nl)*sv*(mt==2.?1.:.7);
+  if(uLive>.001&&mt!=2.){ /* the free birds must read against dark walls and against the sun: open sky above the street, light from its bright end, sun through the spread wings */
+    float up=.5+.5*n.y,bk=pow(max(dot(rd,uSunDir),0.),2.5); L+=c*sky(normalize(n+vec3(0.,.55,0.)),7.)*vec3(.86,.97,1.08)*(.08+.34*up*up)*uLive; float end=sat(dot(n,normalize(uSunDir*vec3(1.,0.,1.)))*.7+.3); L+=c*uSunCol*.075*end*end*(1.-.85*vI.z)*uLive; L*=1.-uLive*vI.z*(1.-smoothstep(-1.1,.35,n.y))*.72; /* standing birds: the stone under them takes the light from below */
+    if(trans>0.)L+=sqrt(c)*vec3(1.,.84,.66)*uSunCol*trans*bk*max(sv,.12)*.075*uLive; L+=uSunCol*bk*max(sv,.10)*pow(1.-nv,4.)*.05*uLive; }
   if(irid>0.){ vec3 h=normalize(V+uSunDir); float ph=nv*5.2+med*.8+u*4.+s*3.; vec3 ir=mix(vec3(.02,.20,.10),vec3(.17,.045,.155),.5+.5*sin(ph)); if(red)ir=vec3(.30,.10,.09); ir*=.55+.75*med; L+=ir*irid*(irr*.26+uSunCol*sv*(pow(max(dot(n,h),0.),9.)*.40+max(nl,0.)*.06)); }
   if(mt==2.){ vec3 r=reflect(rd,n); L+=ambient(vP,r)/PI*(.05+.6*pow(1.-nv,5.)); L+=vec3(1.,.95,.9)*smoothstep(.93,.99,dot(r,normalize(vec3(.3,.8,.2))))*.5; }
   emitG(L,n,rough,0.,vec3(0),0.); }`;
@@ -82,7 +86,7 @@ class Batch { constructor(geo, m, n, names) { this.a = {}; this.n = n; for (cons
   show(n) { const g = this.mesh.geometry; this.mesh.visible = n > 0; g.instanceCount = n; if (n) for (const k in this.a) { const b = this.a[k]; b.clearUpdateRanges(); b.addUpdateRange(0, n * 4); b.needsUpdate = true; } } }
 
 export function buildBirds({ renderer, city, tdepth }) {
-  const group = new THREE.Group(), fx = new THREE.Group(), R = rng(90210), L = city.ledge; const birdMat = mat(VS, FS, { name: 'pigeon', side: THREE.DoubleSide });
+  const group = new THREE.Group(), fx = new THREE.Group(), R = rng(90210), L = city.ledge; const uLive = { value: 0 }, birdMat = mat(VS, FS, { name: 'pigeon', side: THREE.DoubleSide, uniforms: { uLive } });
   const KEYS = ['iP', 'iQ', 'iPp', 'iQp', 'iF', 'iG', 'iH'];
 
   // ------------------------------------------------ when does the falcon cut past the ledge
@@ -147,7 +151,7 @@ export function buildBirds({ renderer, city, tdepth }) {
 
   const pq = new THREE.Vector3(), pp = new THREE.Vector3(), qa = new THREE.Quaternion(), qb = new THREE.Quaternion();
   const update = (t, tPrev, cam) => {
-    if (cam) free.watch(cam); if (live.on) free.draw(t, tPrev); else if (crowd[0].mesh.visible || crowd[1].mesh.visible || crowd[2].mesh.visible) crowd.forEach((c) => c.show(0));
+    uLive.value = live.on ? 1 : 0; if (cam) free.watch(cam); if (live.on) free.draw(t, tPrev); else if (crowd[0].mesh.visible || crowd[1].mesh.visible || crowd[2].mesh.visible) crowd.forEach((c) => c.show(0));
     const near = t < T0 + 2.2 && !live.on; batch.mesh.visible = near; down.mesh.visible = t < T0 + 2.2 && t > T0 - 1.4; if (near) { for (let i = 0; i < N; i++) put(batch, i, flock[i], evalBird(flock[i], t, A), evalBird(flock[i], tPrev, Bp)); batch.flush(); }
     if (down.mesh.visible) { for (let i = 0; i < ND; i++) { const D = downs[i]; evalDown(D, t, pq, qa); evalDown(D, tPrev, pp, qb); const s = t < D.T ? 0 : D.s; down.set('iP', i, pq.x, pq.y, pq.z, s); down.set('iQ', i, qa.x, qa.y, qa.z, qa.w); down.set('iPp', i, pp.x, pp.y, pp.z, 0); down.set('iQp', i, qb.x, qb.y, qb.z, qb.w); } down.flush(); }
     far.mesh.visible = t > 9 && !live.on; if (far.mesh.visible) { for (let i = 0; i < NW; i++) put(far, i, wheel[i], evalWheel(wheel[i], t, A), evalWheel(wheel[i], tPrev, Bp)); far.flush(); }
