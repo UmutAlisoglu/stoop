@@ -9,4 +9,4 @@ export function buildSunShadow(renderer, scene) { const s = light.shadow = new S
 export function buildVolume(renderer, emitters) { const v = light.volume = new Volume(renderer, emitters, { pass, draw }); return v; }
 // once per rendered sample. now: finish all updates before drawing (stills and cuts) instead of spreading them over frames
 const last = new THREE.Vector3(1e9, 0, 0);
-export function followLight(p, now) { now ||= last.distanceToSquared(p) > 1e4; last.copy(p); light.shadow?.follow(p, now); light.volume?.follow(p, now); }
+export function followLight(p, now) { const cut = !now && last.distanceToSquared(p) > 1e4; last.copy(p); light.shadow?.follow(p, now || cut); light.volume?.follow(p, now || cut, cut); }

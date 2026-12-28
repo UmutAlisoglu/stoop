@@ -6,7 +6,7 @@ import { COL, BLOCK, HALF, SIDE_HALF } from '../city/layout.js';
 // whether it lies in the open. All three live in one 3D texture: per box and side a stack of NZ slices plus a copy of the first and
 // the last one, because the stacks wrap around: a plane of voxels leaving on one side makes room for the one entering on the other.
 // The city and the sun stand still, so a plane is traced once and stays valid. It becomes visible when it is complete.
-export const NX = 64, NY = 48, NZ = 64, NL = 3, RAYS = 160; const DEPTH = NL * 6 * (NZ + 2), P0 = [4, 720 / 112, 620 / 96], O = [-80, 0, -470], N = [NX, NY, NZ];
+export const NX = 64, NY = 48, NZ = 64, NL = 3, RAYS = 160, FAST = 80; const DEPTH = NL * 6 * (NZ + 2), P0 = [4, 720 / 112, 620 / 96], O = [-80, 0, -470], N = [NX, NY, NZ];
 const v3 = () => Array.from({ length: NL }, () => new THREE.Vector3());
 export const VOL = { uVol: { value: null }, uVolA: { value: v3() }, uVolB: { value: v3() } };
 
@@ -99,14 +99,16 @@ export class Volume {
   // the plane that is missing most, or null
   next() { let best = null, bw = 0; for (const L of this.L) for (let a = 0; a < 3; a++) { const w = (N[a] - (L.hi[a] - L.lo[a])) / N[a] * (1 + L.i * .5); if (w <= bw || !L.d) continue; const up = L.d[a] + N[a] - L.hi[a], dn = L.lo[a] - L.d[a]; if (up <= 0 && dn <= 0 || L.hi[a] - L.lo[a] >= N[a]) continue; best = { l: L.i, a, k: up >= dn ? L.hi[a] : L.lo[a] - 1, up: up >= dn, lo: L.lo.slice(), hi: L.hi.slice() }; best.lo[a] = best.k; best.hi[a] = best.k + 1; bw = w; } return best; }
   commit(j) { const L = this.L[j.l]; if (j.up) { if (L.hi[j.a] === j.k) L.hi[j.a]++; } else if (L.lo[j.a] === j.k + 1) L.lo[j.a]--; }
-  follow(p, now) {
+  // now: finish everything before the picture is drawn. quick: the same with fewer rays, for jumps during play
+  follow(p, now, quick) {
+    this.u.uRays.value = now && !quick ? RAYS : FAST;
     const c = [p.x, p.y, p.z];
     for (const L of this.L) { const want = c.map((x, a) => (x - O[a]) / L.p[a] - N[a] / 2); let cut = !L.d; L.d ||= want.map(Math.round); for (let a = 0; a < 3; a++) { if (a === 1 && L.i) { L.d[1] = 0; continue; } if (Math.abs(want[a] - L.d[a]) > .75) L.d[a] = Math.round(want[a]); if (a === 1 && L.d[1] < 0) L.d[1] = 0; if (L.d[a] >= L.hi[a] - 4 || L.d[a] + N[a] <= L.lo[a] + 4) cut = true; }
-      if (cut) { this.fill(L, now === undefined ? 1 : 3); this.job = null; continue; }
-      // planes that nobody looks at any more are given up, so that their place can be reused
-      for (let a = 0; a < 3; a++) { const e = L.p[a]; if (L.lo[a] < L.d[a] && (now || L.e0[a] >= O[a] + L.d[a] * e - .01)) L.lo[a] = L.d[a]; if (L.hi[a] > L.d[a] + N[a] && (now || L.e1[a] <= O[a] + (L.d[a] + N[a]) * e + .01)) L.hi[a] = L.d[a] + N[a]; } }
+      if (cut) { this.fill(L, now && !quick ? 3 : 1); this.job = null; continue; }
+      // planes that the visible edge has passed are given up, so that their place can be reused
+      for (let a = 0; a < 3; a++) { const e = L.p[a], lo = now ? L.d[a] : Math.min(L.d[a], Math.floor((L.e0[a] - O[a]) / e + .01)), hi = L.d[a] + N[a], h = now ? hi : Math.max(hi, Math.ceil((L.e1[a] - O[a]) / e - .01)); if (L.lo[a] < lo) L.lo[a] = lo; if (L.hi[a] > h) L.hi[a] = h; } }
     let rows = now ? 1e9 : 32; if (now) this.job = null;
-    while (rows > 0) { const j = this.job || (this.job = this.next()); if (!j) break; if (j.r === undefined) { j.r = 0; j.n = j.a === 2 ? NY : NZ; } const q = Math.min(rows, j.n - j.r); this.trace(j, j.r, j.r + q); j.r += q; rows -= q; if (j.r >= j.n) { this.store(j); this.commit(j); this.job = null; if (!now) break; } }
+    while (rows > 0) { const j = this.job || (this.job = this.next()); if (!j) break; if (j.r === undefined) { j.r = 0; j.n = j.a === 1 ? NZ : NY; } const q = Math.min(rows, j.n - j.r); this.trace(j, j.r, j.r + q); j.r += q; rows -= q; if (j.r >= j.n) { this.store(j); this.commit(j); this.job = null; if (!now) break; } }
     for (const L of this.L) this.ease(L, now);
   }
   // a whole box at once, front to back, then again with the light bounced between its own walls
