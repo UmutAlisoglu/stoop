@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { hide, show } from './cull.js';
 import { U, pass, draw, rt } from './core.js';
 
 const RECON = /* glsl */`
@@ -108,7 +109,7 @@ export class Post {
     this.D = []; this.Up = []; let a = w, b = h; for (let i = 0; i < 8; i++) { a = Math.max(2, a >> 1); b = Math.max(2, b >> 1); this.D.push(rt(a, b)); this.Up.push(rt(a, b)); } this.reset = true; }
   dispose() { for (const k of ['G', 'S', 'F', 'C', 'B', 'A', 'T1', 'T2']) this[k]?.dispose(); this.H?.forEach((x) => x.dispose()); this.D?.forEach((x) => x.dispose()); this.Up?.forEach((x) => x.dispose()); }
   // scene → lit, fogged HDR in this.C
-  scene(scene, fx, cam) { const r = this.r, m = this.m, G = this.G; r.setRenderTarget(G); r.clear(true, true, false); r.render(scene, cam); this.calls = r.info.render.calls; this.tris = r.info.render.triangles;
+  scene(scene, fx, cam) { const r = this.r, m = this.m, G = this.G; r.setRenderTarget(G); r.clear(true, true, false); hide(); r.render(scene, cam); show(); this.calls = r.info.render.calls; this.tris = r.info.render.triangles;
     this.rec.tDepth.value = G.depthTexture; this.rec.uIPV.value.copy(U.uPV.value).invert(); this.rec.uNF.value.set(cam.near, cam.far); const t = G.textures;
     let u = m.ssr.uniforms; u.tVel.value = t[0]; u.tCol.value = t[1]; u.tNrm.value = t[2]; u.tFb.value = t[3]; draw(r, m.ssr, this.S); draw(r, m.fog, this.F); u = m.fogup.uniforms; u.tCol.value = this.S.texture; u.tFog.value = this.F.texture; u.tVel.value = t[0]; draw(r, m.fogup, this.C);
     if (fx) { r.setRenderTarget(this.C); r.render(fx, cam); } }

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { G, GRID, buildGrid } from './grid.js';
 import { SH, SHADOW } from './shadow.js';
 import { VOL, VOLUME } from './volume.js';
+import { occluders } from './cull.js';
 
 // ---------------------------------------------------------------- shared uniforms
 export const MAX_BOX = 96; // how many buildings city.boxes lists; the shaders see all of them (grid.js)
@@ -167,5 +168,5 @@ export const lerp = (a, b, t) => a + (b - a) * t;
 export const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 export const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 
-// the buildings that reflections, bounce light and sun tests can see: [{ min, max, style, seed }], several thousand are fine
-export function setBoxes(list) { U.uBoxN.value = list.length; setBoxes.info = buildGrid(list); return list; }
+// the buildings that reflections, bounce light, sun tests and culling (cull.js) can see: [{ min, max, style, seed }], several thousand are fine
+export function setBoxes(list) { U.uBoxN.value = list.length; setBoxes.info = buildGrid(list); occluders(list); return list; }
