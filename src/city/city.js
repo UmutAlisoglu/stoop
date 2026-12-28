@@ -5,7 +5,7 @@ import { rng, U, MAX_BOX, clamp, setBoxes } from '../engine/core.js';
 import { L } from './textures.js';
 import { solidMat, farMat, riverMat } from './materials.js';
 import { ringBoxes } from './crowns.js';
-import { kitModules, ID, STYLE } from './kit.js';
+import { kitModules, ID, STYLE, mirror } from './kit.js';
 import { roofParts, trimParts } from './parts.js';
 import { CityStream } from './stream.js';
 import { Builder, buildBlocks } from './blocks.js';
@@ -81,7 +81,7 @@ export function buildCity() {
     const layer = b.st === 'deco' ? L.LIME : b.st === 'granite' ? L.GRANITE : b.st === 'brick' ? L.BRICK : L.METAL, common = [.90, .80, .72, L.BRICK];
     b.tiers.forEach((t, ti) => {
       const [y0, y1, si, bk, zi] = t; const xs = s * (HALF + si), xb = s * (HALF + DEPTH - bk); const x0 = Math.min(xs, xb), x1 = Math.max(xs, xb), z0 = b.z[0] + zi, z1 = b.z[1] - zi; const last = ti === b.tiers.length - 1;
-      boxes.push({ min: [x0, y0, z0], max: [x1, y1, z1], style: d.glass ? 0 : 1, seed });
+      boxes.push({ min: [x0, y0, z0], max: [x1, y1, z1], style: d.glass ? 0 : 1, look: mirror(d.glass, layer, tint, [ID[b.st]]), seed });
       const ground = ti === 0 ? 5.2 : y0;
       // bottom of an overhang
       if (si < 0) { solids.set(L.METAL, [.5, .5, .52], .6, 1); solids.box(x0, y0 - .5, z0, x1, y0, z1, 'xXyzZ'); }
@@ -98,7 +98,7 @@ export function buildCity() {
       const tar = R() < .5; solids.set(tar ? L.GRAVEL : L.TAR); solids.quad([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], [0, 1, 0]);
       const ph = masonry ? 1.15 : 1.5, pt = .38; solids.set(layer, wallCol, masonry ? 0 : .5); const ring = (a, c, e, f) => solids.box(a, y1 - .1, c, e, y1 + ph, f);
       ring(x0 - .02, z1 - pt, x1 + .02, z1 + .02); ring(x0 - .02, z0 - .02, x1 + .02, z0 + pt); ring(x0 - .02, z0 + pt, x0 + pt, z1 - pt); ring(x1 - pt, z0 + pt, x1 + .02, z1 - pt);
-      if (masonry) { const cop = b.crown === 'copper'; const cb = y1 + ph - 1.35; solids.set(cop ? L.COPPER : L.LIME, cop ? [1, 1, 1] : [.8, .78, .74], cop ? .25 : 0);
+      if (masonry) { const cop = b.crown === 'copper'; const cb = y1 + ph - 1.35; solids.set(cop ? L.COPPER : L.LIME, cop ? [1, 1, 1] : [.8, .78, .74], cop ? .25 : .1);
         if (last || cop) solids.ring(x0, z0, x1, z1, cb, [[.02, 0], [.20, .06], [.24, .30], [.52, .46], [.86, .62], [.92, .84], [1.02, .90], [1.02, 1.12], [.90, 1.16], [.30, 1.36], [-.3, 1.42], [-.40, 1.42], [-.40, 1.30]]);
         else solids.ring(x0, z0, x1, z1, cb + .2, [[.02, 0], [.22, .1], [.30, .5], [.42, .56], [.42, .9], [.3, .95], [-.38, 1.16]]);
         if (last || cop) { const dn = new Inst(); for (let z = z0 + .3; z < z1; z += .72) prop('dentil' + (cop ? 'C' : 'L')).add(M4(s < 0 ? x1 : x0, cb + .1, z, s < 0 ? 0 : Math.PI), [0, 0, seed, 0]); for (let x = x0 + .3; x < x1; x += .72) prop('dentil' + (cop ? 'C' : 'L')).add(M4(x, cb + .1, z1, -Math.PI / 2), [0, 0, seed, 0]); } }

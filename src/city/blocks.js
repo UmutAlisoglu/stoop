@@ -2,7 +2,7 @@ import { M4 } from './geo.js';
 import { rng } from '../engine/core.js';
 import { L } from './textures.js';
 import { EXTENT } from './layout.js';
-import { ID, BLANK } from './kit.js';
+import { ID, BLANK, mirror } from './kit.js';
 import { RIMS } from './parts.js';
 import { crownBoxes } from './crowns.js';
 import { LANDMARK } from './landmarks.js';
@@ -34,13 +34,16 @@ function palette(st, R) {
     default: layer = L.METAL; tint = pickOf(R, GLASS[st]).slice(); }
   const q = R(); cor = q < .34 ? [L.COPPER, 1, 1, 1] : q < .62 ? [L.LIME, .8, .78, .74] : q < .8 ? [L.STONE, .30, .34, .30] : q < .9 ? [L.STONE, .42, .26, .20] : [L.STONE, .85, .80, .68];
   const r2 = R(), rear = r2 < .46 ? [...jit(R, [.92, .80, .72]), L.BRICK] : r2 < .82 ? [...jit(R, [.62, .54, .44]), L.PALE] : [...jit(R, [.70, .68, .66]), L.CONCRETE]; return { layer, tint, trim, cor, rear }; }
+// Streets have their colours: one block is mostly pale stone, the next sand, brown or soot. Brick keeps its red. Works on the finished palette, so that the dice of the layout fall as before
+const HUES = [[1, 1, 1], [1.02, .84, .62], [.60, .49, .41], [.46, .45, .47], [.84, .56, .45], [.74, .72, .66]];
+function recolour(P, seed, i, j) { if (P.layer === L.METAL || P.layer === L.BRICK || P.layer === L.CONCRETE) return P; const h = hash(i * 3 + 1, j * 5 + 2, 7), a = seed * 977.13 % 1, c = HUES[Math.floor((a < .5 ? h : seed * 391.7 % 1) * 6) % 6], k = .78 + .44 * (seed * 157.3 % 1); P.tint = P.tint.map((v, q) => v * (1 + (c[q] - 1) * k)); return P; }
 const FRONT_BASE = { deco: ['arcade', 'shop', 'lobby'], brick: ['shop', 'store', 'arcade'], loft: ['shop', 'ironbase', 'service'], iron: ['ironbase'], white: ['arcade', 'store', 'lobby'], balcony: ['lobby', 'store', 'arcade'], granite: ['lobby', 'shop', 'arcade'], pomo: ['arcade', 'lobby', 'shop'], ribbon: ['shop', 'lobby'], garage: ['service'], walkup: ['store', 'store', 'shop'], curtain: ['lobby', 'shop'], steel: ['lobby', 'lobby', 'shop'], bronze: ['lobby'], blue: ['lobby', 'shop'] };
 const PIER = new Set(['deco', 'granite', 'loft', 'iron', 'garage', 'curtain', 'steel', 'bronze']), CORNICE = { brick: 'corB', loft: 'corB', iron: 'corB', walkup: 'corT', brown: 'corT', granite: 'corB', deco: 'corS' };
 
 export class Builder {
   constructor(stream, solids, crowns) { this.s = stream; this.solids = solids; this.crowns = crowns; this.count = 0; this.props = []; /* solid roof furniture, grows as blocks are dressed */ }
   // one tier: drawn, streamed and collided with
-  tier(b, x0, x1, y0, y1, z0, z1, o) { const t = this.s.tier({ x0, x1, y0, y1, z0, z1, seed: o.seed, layer: o.layer, tint: o.tint, glass: o.glass ? 1 : 0, sides: o.sides, base: o.base || [-1, -1, -1, -1], gh: o.gh || 0, roof: o.roof ?? 1, rear: o.rear, par: o.par || null }); this.solids.push({ min: [x0, y0, z0], max: [x1, y1, z1], style: o.glass ? 0 : 1, seed: o.seed, rim: o.par ? RIMS[o.par] : 0 }); b.fit({ x0, x1, y0, y1: y1 + 8, z0, z1 }); return t; }
+  tier(b, x0, x1, y0, y1, z0, z1, o) { const t = this.s.tier({ x0, x1, y0, y1, z0, z1, seed: o.seed, layer: o.layer, tint: o.tint, glass: o.glass ? 1 : 0, sides: o.sides, base: o.base || [-1, -1, -1, -1], gh: o.gh || 0, roof: o.roof ?? 1, rear: o.rear, par: o.par || null }); this.solids.push({ min: [x0, y0, z0], max: [x1, y1, z1], style: o.glass ? 0 : 1, look: mirror(o.glass, o.layer, o.tint, o.sides), seed: o.seed, rim: o.par ? RIMS[o.par] : 0 }); b.fit({ x0, x1, y0, y1: y1 + 8, z0, z1 }); return t; }
   block(i, j) { const lots = lotsOf(i, j), B = blockRect(i, j), b = this.s.block((B.x0 + B.x1) / 2, (B.z0 + B.z1) / 2); if (!lots.length) return; const made = lots.map((l) => this.house(b, l, lots, B, i, j)); b.jobs = made; b.make = (q, m) => this.dress(q, m); }
 
   // a building with its own plan (landmarks.js), dressed like the others
@@ -52,7 +55,7 @@ export class Builder {
 
   house(b, l, lots, B, i, j) {
     if (l.landmark) return this.landmark(b, l);
-    const R = rng(Math.floor(l.seed * 9e6) + 17), st = l.style, glass = GLASS_STYLE.has(st), P = palette(st, R), T = l.tiers || massing(l).tiers, top = T[T.length - 1], N = [l.x1, l.x0, l.z1, l.z0], E = [B.x1, B.x0, B.z1, B.z0], hero = i >= -1 && i <= 0 && j >= HERO_ROWS[0] && j <= HERO_ROWS[1]; this.count++;
+    const R = rng(Math.floor(l.seed * 9e6) + 17), st = l.style, glass = GLASS_STYLE.has(st), P = recolour(palette(st, R), l.seed, i, j), T = l.tiers || massing(l).tiers, top = T[T.length - 1], N = [l.x1, l.x0, l.z1, l.z0], E = [B.x1, B.x0, B.z1, B.z0], hero = i >= -1 && i <= 0 && j >= HERO_ROWS[0] && j <= HERO_ROWS[1]; this.count++;
     // what each side of the lot looks at: 2 street, 1 yard or gap, 0 a neighbour standing right against it (nh = its height)
     const nh = [0, 0, 0, 0], face = DIR.map(([dx], s) => { if (Math.abs(N[s] - E[s]) < .5 && !(hero && Math.abs(E[s]) === HERO_BACK)) return 2; let k = 1; for (const o of lots) { if (o === l) continue; const gap = s === 0 ? o.x0 - l.x1 : s === 1 ? l.x0 - o.x1 : s === 2 ? o.z0 - l.z1 : l.z0 - o.z1, ov = dx ? Math.min(o.z1, l.z1) - Math.max(o.z0, l.z0) : Math.min(o.x1, l.x1) - Math.max(o.x0, l.x0); if (gap > -.2 && gap < .6 && ov > 2) { k = 0; nh[s] = Math.max(nh[s], o.h); } } return k; });
     const tower = l.h > 110 || glass || (l.h > 62 && (st === 'white' || st === 'balcony' || st === 'pomo')), front = ID[st], bs = FRONT_BASE[st], b0 = bs && bs[Math.floor(R() * bs.length)], gh = st === 'brown' ? 0 : 5.2, roofKind = glass || st === 'pomo' || st === 'ribbon' ? (R() < .6 ? 0 : 3) : st === 'walkup' || st === 'brown' || st === 'brick' ? (R() < .42 ? 2 : R() < .7 ? 1 : 0) : R() < .45 ? 0 : R() < .75 ? 1 : 4;
@@ -72,7 +75,7 @@ export class Builder {
   crown(b, m, R) { const { l, st, glass, P, top } = m, w = top.x1 - top.x0, d = top.z1 - top.z0, cx = (top.x0 + top.x1) / 2, cz = (top.z0 + top.z1) / 2, k = R(), q = { seed: l.seed, layer: P.layer, tint: P.tint, rear: P.rear, glass, roof: 1 }; 
     const step = (n, k0, f, sid, par) => { let a = top.x0, c = top.x1, e = top.z0, g = top.z1, y = top.y; for (let i = 0; i < n; i++) { const s = Math.min(c - a, g - e), o = Math.max(1.2, s * k0); if (s - 2 * o < 5) break; a += o; c -= o; e += o; g -= o; const h = f * (n - i > 1 ? 3 : 2); this.tier(b, a, c, y, y + h, e, g, { ...q, sides: [sid, sid, sid, sid], par }); m.T.push({ y0: y, y1: y + h, x0: a, x1: c, z0: e, z1: g, sides: [sid, sid, sid, sid], base: [-1, -1, -1, -1], last: true, par }); y += h; } return { a, c, e, g, y }; };
     const put = (kind, x, y, z, sx, sy, sz, col, layer = L.COPPER) => { crownBoxes(kind, x, y, z, sx, sy, sz, { seed: l.seed, style: glass ? 0 : 1 }, this.crowns); this.s.sky(kind, M4(x, y, z, 0, sx, sy, sz), [layer, 1, l.seed, 0], [...col, 0]); b.fit({ x0: x - sx / 2, x1: x + sx / 2, y0: y, y1: y + sy, z0: z - sz / 2, z1: z + sz / 2 }); };
-    if (glass) { if (k < .30) { put('crWedge', cx, top.y, cz, w - .1, 12 + R() * 22, d - .1, [.42, .45, .5], L.METAL); return 1; } if (k < .42) { const h = 40 + 50 * R(); put('crMast', cx + (R() - .5) * w * .2, top.y + 4, cz, 1.6, h, 1.6, [1, 1, 1], L.METAL); } return 0; }
+    if (glass) { if (k < .30) { put('crWedge', cx, top.y, cz, w - .1, 12 + R() * 22, d - .1, [[.62, .64, .67], [.40, .42, .46], [.56, .47, .38], [.74, .75, .76]][Math.floor(l.seed * 631.7 % 1 * 4)], L.METAL); return 1; } if (k < .42) { const h = 40 + 50 * R(); put('crMast', cx + (R() - .5) * w * .2, top.y + 4, cz, 1.6, h, 1.6, [1, 1, 1], L.METAL); } return 0; }
     if (st === 'deco' || st === 'granite' || st === 'pomo') { const s = k < .8 ? step(2 + Math.floor(R() * 2), .13 + .07 * R(), l.h > 60 ? (st === 'deco' ? 3.7 : st === 'pomo' ? 3.95 : 4) : 3.7, m.front, 'parM') : { a: top.x0 + 1, c: top.x1 - 1, e: top.z0 + 1, g: top.z1 - 1, y: top.y }, sw = s.c - s.a, sd = s.g - s.e, q2 = R();
       if (q2 < .52 || k >= .8) put('crPyr', (s.a + s.c) / 2, s.y, (s.e + s.g) / 2, sw - .9, Math.min(sw, sd) * (.75 + R() * .9), sd - .9, R() < .6 ? [1, 1, 1] : [.42, .44, .48], R() < .75 ? L.COPPER : L.TAR); if (q2 > .70 && l.h > 170) put('crMast', (s.a + s.c) / 2, s.y + (q2 < .52 ? Math.min(sw, sd) * .8 : 0), (s.e + s.g) / 2, 1.5, 26 + R() * 40, 1.5, [1, 1, 1], L.METAL); return 1; }
     return 0; }
@@ -92,7 +95,9 @@ export class Builder {
   roof(b, m, t, up, R) {
     const { st, glass } = m, w = t.x1 - t.x0, d = t.z1 - t.z0, y = t.y1, used = up.map((o) => [o.x0, o.x1, o.z0, o.z1]), Q4 = () => Math.floor(R() * 4) * Math.PI / 2, free = (x, z, r) => { if (x - r < t.x0 + .7 || x + r > t.x1 - .7 || z - r < t.z0 + .7 || z + r > t.z1 - .7) return false; for (const u of used) if (x + r > u[0] && x - r < u[1] && z + r > u[2] && z - r < u[3]) return false; return true; };
     const place = (kind, r, n = 1, o = {}) => { for (let k = 0; k < n; k++) for (let tr = 0; tr < 7; tr++) { const x = t.x0 + r + .8 + R() * (w - 2 * r - 1.6), z = t.z0 + r + .8 + R() * (d - 2 * r - 1.6); if (!free(x, z, r)) continue; const s = o.s ? o.s[0] + (o.s[1] - o.s[0]) * R() : 1; const M = M4(x, y, z, o.free ? R() * 6.28 : Q4(), s, s, s); if (!m.hit) addHits(kind, M, this.props); b.put(kind, M, [0, 0, R(), 0], o.t || [.8 + .4 * R(), .8 + .35 * R(), .8 + .3 * R(), 1]); used.push([x - r * .8, x + r * .8, z - r * .8, z + r * .8]); break; } }, area = w * d - used.reduce((a, u) => a + (u[1] - u[0]) * (u[3] - u[2]), 0), W1 = [1, 1, 1, 1];
-    if (!t.last) { if (area > 60) { place('vent', .6, 1 + Math.floor(area / 160)); if (R() < .5) place('cond', .8, 1 + Math.floor(3 * R())); } return; }
+    /* pipes, pads and gangways lie flat, so they fill the big empty roofs without being in anybody's way. Dice of their own: the solid things stay where they are */
+    const flat = () => { const Q = rng(m.R + Math.floor(t.y0 * 7) + 5), n = Math.min(9, Math.floor(area / 170)); for (let k = 0; k < n; k++) { const [kind, r] = Q() < .55 ? ['pipes', 3.6] : ['walk', 3.5]; for (let tr = 0; tr < 6; tr++) { const x = t.x0 + r + .8 + Q() * (w - 2 * r - 1.6), z = t.z0 + r + .8 + Q() * (d - 2 * r - 1.6); if (!free(x, z, r)) continue; b.put(kind, M4(x, y, z, Math.floor(Q() * 4) * Math.PI / 2), [0, 0, Q(), 0], W1); used.push([x - r, x + r, z - r, z + r]); break; } } };
+    if (!t.last) { if (area > 60) { place('vent', .6, 1 + Math.floor(area / 160)); if (R() < .5) place('cond', .8, 1 + Math.floor(3 * R())); } if (area > 220) flat(); return; }
     if (w < 6 || d < 6) return; const old = st === 'brick' || st === 'walkup' || st === 'loft' || st === 'iron' || st === 'deco' || st === 'granite';
     if (old && t.y1 > 19 && R() < (st === 'loft' || st === 'iron' ? .85 : .6)) place('tower', 2.7, area > 700 && R() < .5 ? 2 : 1, { free: 1, s: [.82, 1.12] });
     if (glass || st === 'ribbon' || st === 'pomo' || st === 'white' || st === 'balcony') { place('cooling', 2.4, area > 260 ? 1 + Math.floor(R() * 3) : R() < .5 ? 1 : 0, { t: W1 }); place('hvac', 2.2, Math.min(5, Math.floor(area / 130))); place('duct', 4.2, area > 240 ? 1 + Math.floor(R() * 2) : 0, { t: W1 }); }

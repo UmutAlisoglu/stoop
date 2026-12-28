@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GB } from './geo.js';
 import { L } from './textures.js';
+import { lookOf } from '../engine/core.js';
 
 // The facade kit. Each module is one bay of wall, one storey high, modelled once: x runs along the wall (left to right seen
 // from outside), y up, z outwards, the wall plane is z = 0. The same geometry is used three ways:
@@ -125,8 +126,11 @@ export const KIT = {
     let a = .4; for (const b of [1.55, W / 2 - .05, 4.15, W - .4]) { p.add(a, .5, b, 3.18, z, 2, 1); a = b + .1; } p.add(.4, 3.28, W - .4, 4.2, z, 2, 1); return { W, H, g, p, glass: 0, base: 1 }; },
 };
 export const STYLE = Object.keys(KIT), ID = Object.fromEntries(STYLE.map((k, i) => [k, i])), BLANK = STYLE.length; // BLANK: a wall without openings
+// what a tier looks like in the windows of others (lookOf in core.js): mean colour of its stone times its tint, and how its windows lie. MEAN: one per layer of textures.js
+const MEAN = [[.44, .385, .305], [.28, .245, .23], [.25, .105, .075], [.34, .33, .31], [.06, .06, .06], [.30, .28, .25], [.26, .36, .32], [.23, .17, .12], [.17, .08, .04], [.45, .46, .47], [.27, .26, .25], [.06, .06, .06], [.50, .49, .46], [.52, .505, .485]], BANDS = { ribbon: 1, garage: 1, deco: 2, granite: 2, loft: 2, iron: 2 };
+export const mirror = (glass, layer, tint, sides) => { const id = sides.find((s) => s >= 0 && s < BLANK), n = STYLE[id]; return lookOf(glass, glass ? tint : MEAN[layer].map((v, i) => v * tint[i] * .82), id === undefined || n === 'louver' ? 3 : BANDS[n] || 0); };
 // vertical members on the bay line: half width, height over the wall, spacing. A wall seen from the side is mostly these, so the flat walls intersect them exactly
 const RIB = { curtain: [.035, .17, 1.5], steel: [.28, .55, 6], deco: [.30, .46, 3.2], granite: [.6, .24, 4.2], loft: [.58, .16, 5.4], iron: [.25, .32, 2.9], bronze: [.085, .235, 1.45], blue: [.022, .30, 3], garage: [.3, .1, 5.8], louver: [.09, .1, 3], shop: [.4, .18, 6.4], store: [.34, .14, 5.6], lobby: [.34, .1, 6], arcade: [.85, .1, 4.6], ironbase: [.2, .3, 5.8] };
 let kit = null;
-const ribbed = (g, r) => { const n = g.attributes.position.count, a = new Float32Array(n * 4); for (let i = 0; i < n; i++) a.set([r[2], 0, r[1], -1], i * 4); g.setAttribute('aO', new THREE.BufferAttribute(a, 4)); return g; }; // read by the solid shader
-export function kitModules() { return kit || (kit = STYLE.map((name) => { const m = KIT[name](); let lo = 0, hi = 0; for (let i = 2; i < m.g.p.length; i += 3) { lo = Math.min(lo, m.g.p[i]); hi = Math.max(hi, m.g.p[i]); } for (const q of m.p.list) lo = Math.min(lo, q[4]); return { name, W: m.W, H: m.H, glass: m.glass, base: m.base || 0, panes: m.p.list, lo: Math.max(lo, -.5), hi, rib: RIB[name] || [0, 0, m.W], vision: (() => { let a = 0, b = 1e-6; for (const q of m.p.list) { const s = (q[2] - q[0]) * (q[3] - q[1]); b += s; if (q[5] !== 1) a += s; } return a / b; })(), tris: (m.g.i.length + m.p.i.length) / 3, geo: ribbed(m.g.build(), RIB[name] || [0, 0, m.W]), pg: m.p.i.length ? m.p.build() : null }; })); }
+const ribbed = (g, r, H) => { const n = g.attributes.position.count, a = new Float32Array(n * 4); for (let i = 0; i < n; i++) a.set([r[2], H, r[1], -1], i * 4); g.setAttribute('aO', new THREE.BufferAttribute(a, 4)); return g; }; // read by the solid shader
+export function kitModules() { return kit || (kit = STYLE.map((name) => { const m = KIT[name](); let lo = 0, hi = 0; for (let i = 2; i < m.g.p.length; i += 3) { lo = Math.min(lo, m.g.p[i]); hi = Math.max(hi, m.g.p[i]); } for (const q of m.p.list) lo = Math.min(lo, q[4]); return { name, W: m.W, H: m.H, glass: m.glass, base: m.base || 0, panes: m.p.list, lo: Math.max(lo, -.5), hi, rib: RIB[name] || [0, 0, m.W], gap: (RIB[name] || [0, 0, m.W])[2], vision: (() => { let a = 0, b = 1e-6; for (const q of m.p.list) { const s = (q[2] - q[0]) * (q[3] - q[1]); b += s; if (q[5] !== 1) a += s; } return a / b; })(), tris: (m.g.i.length + m.p.i.length) / 3, geo: ribbed(m.g.build(), RIB[name] || [0, 0, m.W], m.base ? -m.H : m.H), pg: m.p.i.length ? ribbed(m.p.build(), RIB[name] || [0, 0, m.W], m.base ? -m.H : m.H) : null }; })); }

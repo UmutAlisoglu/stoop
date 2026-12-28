@@ -54,7 +54,7 @@ vec4 surf(vec2 u,out float r){
   }else if(uL==8){ // rusted painted steel
     float n=pf(u,7.,8),f2=pf(u+.2,60.,4);float k=smoothstep(.42,.60,n+.18*(f2-.5));vec3 paint=vec3(.055,.052,.05);vec3 rust=mix(vec3(.15,.055,.022),vec3(.34,.145,.055),f2);c=mix(paint,rust,k);c*=.75+.4*f2;h=.4+.25*f2*k-.15*k+.1*n;r=mix(.42,.90,k);
   }else if(uL==9){ // coated metal panel
-    float n=pf(u,3.,5),b=pn2(u,vec2(6.,512.));vec2 g=fract(u*vec2(2.,1.));vec2 e=min(g,1.-g)*vec2(1.5,3.);float j=smoothstep(.003,.008,min(e.x,e.y));c=vec3(.50,.51,.52)*(.86+.12*n+.08*b);float dr=smoothstep(.5,.85,pn2(u,vec2(80.,2.)));c*=1.-.28*dr;c*=mix(.35,1.,j);h=.5*j+.12*n+.02*b;r=.30+.16*n+.12*dr;
+    float n=pf(u,3.,5),b=pn2(u,vec2(6.,512.));vec2 g=fract(u*vec2(2.,1.));vec2 e=min(g,1.-g)*vec2(1.5,3.);float j=smoothstep(.003,.008,min(e.x,e.y));c=vec3(.50,.51,.52)*(.86+.12*n+.08*b);float dr=smoothstep(.5,.85,pn2(u,vec2(80.,2.)));c*=1.-.28*dr;c*=mix(.35,1.,j);h=.5*j+.12*n+.02*b;r=.37+.05*n+.08*dr; /* even on purpose: where roughness crosses the limit for mirroring, stains would show */
   }else if(uL==10){ // sidewalk flags
     vec2 g=u*2.;vec2 id=floor(g),f=fract(g);vec2 e=min(f,1.-f)*1.5;float j=smoothstep(.006,.014,min(e.x,e.y));float n=pf(u,6.,8),f2=pf(u+.6,90.,3);c=vec3(.29,.28,.265)*(.6+.35*h12(id+4.)+.42*n)*(.88+.24*f2);float gum=smoothstep(.86,.9,pn(u,46.));c*=1.-.55*gum;c=mix(vec3(.05),c,j);h=.6*j+.15*n+.12*f2+.04*h12(id);r=.70+.18*f2-.1*gum;
   }else if(uL==12){ // pale face brick

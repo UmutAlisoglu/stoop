@@ -7,7 +7,13 @@ import { kitModules } from './kit.js';
 // and writes the module sizes and pane rectangles into a small float texture, one row per module:
 //   0 = W, H, panes, curtain wall?   1 = lowest and highest point, ground floor?, share of vision glass   2 = rib half width, height, spacing   3.. = pane x, y, w, h   11.. = pane z, kind, bays
 export const ZLO = -.55, ZSPAN = 1.75, KSIZE = 256, INFO_W = 19;
-export const KU = { uKA: { value: null }, uKB: { value: null }, uKC: { value: null }, uKI: { value: null }, uKV: { value: null }, uKit: { value: new THREE.Vector4(0, 0, 0, 0) } };
+export const KU = { uKA: { value: null }, uKB: { value: null }, uKC: { value: null }, uKI: { value: null }, uKV: { value: null }, uKit: { value: new THREE.Vector4(0, 0, 0, 0) }, uPix: { value: .001 } };
+/* A bay stands there as real geometry when it is close enough and seen squarely enough for its uprights to be some pixels apart. Everywhere else the flat
+   wall draws it, which knows how to average what is finer than a pixel. Both sides ask the same question, so exactly one of them draws the bay.
+   c: middle of the bay, N outwards, gap: distance between uprights, id: bay and storey. uKit: range of storeys and of ground floors; uPix: angle of one pixel */
+export const REAL = `uniform vec4 uKit; uniform float uPix;
+bool realBay(vec3 c,vec3 N,float gap,bool base,vec2 id,float seed,float k){ k*=.86+.12*h12(id+floor(seed*991.)); vec3 v=uCam-c; float d=length(v); return d<(base?uKit.y:uKit.x)*k&&d*d*uPix*3.4<max(dot(v,N),0.)*gap*k; }
+`;
 
 const VS = `in vec4 aM; in vec3 color; in vec4 aP; out vec3 vN,vC; out float vZ; flat out vec4 vM; uniform vec2 uWH; uniform float uGlass;
 void main(){ vec4 p=instanceMatrix*vec4(position,1.); vN=normal; vC=uGlass>.5?vec3(0):color; vM=uGlass>.5?vec4(0,0,1,1):aM; vZ=p.z; gl_Position=vec4(p.xy/uWH*2.-1.,-p.z*.4,1.); }`;

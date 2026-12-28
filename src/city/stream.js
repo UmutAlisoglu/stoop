@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Inst } from './geo.js';
 import { COL, BLOCK } from './layout.js';
+import { U } from '../engine/core.js';
 import { solidMat, glassMat } from './materials.js';
 import { facadeMat, coreMat } from './facade.js';
 import { KU } from './kitbake.js';
@@ -37,7 +38,7 @@ export class CityStream {
   constructor(group) {
     this.group = group; this.solid = solidMat(); this.glass = glassMat(); this.facade = facadeMat(); this.core = coreMat(); this.blocks = new Map(); this.kinds = new Map(); this.tops = new Map(); this.nReady = 0; this.tiers = []; this.max = 240; this.R = 240; this.RG = 390; this.force = -1; /* set by tests: fixed range */ this.budget = .64e6; this.stat = { bays: 0, near: 0, trim: 0, blocks: 0, ms: 0, max: 0 };
     this.kit = kitModules(); this.pools = this.kit.map((k) => { const p = new Pool('bay-' + k.name, k.pg ? [k.geo, k.pg] : [k.geo], [this.solid, this.glass], 512); p.meshes.forEach((m, i) => { m.renderOrder = i ? .5 : -1; group.add(m); }); return p; });
-    this.free = []; this.near = []; this.nearN = 0; this.at = new THREE.Vector3(1e9, 0, 0); this.asked = new THREE.Vector3(1e9, 0, 0); this.dir = new THREE.Vector3(); this.far = new THREE.Vector3(1e9, 0, 0); this.fdir = new THREE.Vector3(); this.list = new THREE.Vector3(1e9, 0, 0); this.casters = []; this.vis = []; this.want = []; KU.uKit.value.set(0, 0, 420, 0);
+    this.free = []; this.near = []; this.nearN = 0; this.at = new THREE.Vector3(1e9, 0, 0); this.asked = new THREE.Vector3(1e9, 0, 0); this.dir = new THREE.Vector3(); this.far = new THREE.Vector3(1e9, 0, 0); this.fdir = new THREE.Vector3(); this.list = new THREE.Vector3(1e9, 0, 0); this.casters = []; this.vis = []; this.want = []; KU.uKit.value.set(0, 0, 1800, 0);
   }
   static key(x, z) { return (Math.floor(x / COL) + 64) * 256 + Math.floor(-z / BLOCK) + 64; }
   block(x, z) { const k = CityStream.key(x, z); let b = this.blocks.get(k); if (!b) this.blocks.set(k, b = new Block(Math.floor(x / COL), Math.floor(-z / BLOCK))); return b; }
@@ -70,7 +71,7 @@ export class CityStream {
   // which chunks could be needed soon
   relist(p) { for (let i = 0; i < this.nearN; i++) this.near[i].on = false; let n = 0; const R = Math.max(this.R, this.RG) + 26; for (const b of this.blocks.values()) { if (dBox(b, p.x, p.y, p.z) > R) continue; for (const t of b.tiers) { if (dBox(t, p.x, p.y, p.z) > R) continue; for (const c of t.chunks || (t.chunks = this.chunksOf(t))) if (dBox(c, p.x, p.y, p.z) < (this.kit[c.id].base ? this.RG : this.R) + 26) { c.on = true; this.want[n++] = c; } } }
     for (let i = 0; i < this.nearN; i++) { const c = this.near[i]; if (!c.on && c.A) { this.free.push(c.A); c.A = c.m = c.a = c.u = null; } } const o = this.near; this.near = this.want; this.want = o; this.nearN = n; this.list.copy(p); }
-  bays(p) { const { x, y, z } = p; this.asked.copy(p); for (const q of this.pools) q.n = 0; let bays = 0; for (let i = 0; i < this.nearN; i++) { const c = this.near[i], T = AX[c.s], out = (x - c.ox) * T[2] + (z - c.oz) * T[3]; if (out < -.6) continue; const d = dBox(c, x, y, z); if (d > (this.kit[c.id].base ? this.RG : this.R) + 1.6 || !seen(c, d) || hidesBox(c.x0, c.y0, c.z0, c.x1, c.y1, c.z1)) continue; if (!c.A) this.fill(c); this.pools[c.id].push(c.m, c.a, c.u, c.n); bays += c.n; } let tris = 0; for (const q of this.pools) tris += q.end(); this.stat.bays = bays; this.stat.near = tris; return tris; }
+  bays(p) { const { x, y, z } = p; this.asked.copy(p); for (const q of this.pools) q.n = 0; let bays = 0; for (let i = 0; i < this.nearN; i++) { const c = this.near[i], T = AX[c.s], out = (x - c.ox) * T[2] + (z - c.oz) * T[3]; if (out < -.6) continue; const d = dBox(c, x, y, z); if (d > (this.kit[c.id].base ? this.RG : this.R) + 1.6 || d * d * this.fine > out * this.kit[c.id].gap || !seen(c, d) || hidesBox(c.x0, c.y0, c.z0, c.x1, c.y1, c.z1)) continue; if (!c.A) this.fill(c); this.pools[c.id].push(c.m, c.a, c.u, c.n); bays += c.n; } let tris = 0; for (const q of this.pools) tris += q.end(); this.stat.bays = bays; this.stat.near = tris; return tris; }
 
   // ---------------------------------------------------------------- trim and roof furniture, block by block
   trim(p) { const { x, y, z } = p; for (const k of this.kinds.values()) { k.a.n = 0; if (k.b) k.b.n = 0; } let nb = 0; const V = this.vis; let n = 0; for (const b of this.blocks.values()) { b.d = dBox(b, x, y, z); if (b.d < this.reach && seen(b, b.d)) V[n++] = b; } 
@@ -85,6 +86,7 @@ export class CityStream {
 
   // once per rendered sample. Walls sort themselves front to back; real bays and trim are refilled when the camera has moved or turned enough
   update(p, cam) {
+    this.fine = (KU.uPix.value = 2 * Math.tan(cam.fov * Math.PI / 360) / U.uRes.value.y) * 3.4; /* see REAL in kitbake.js */
     const t0 = performance.now(), e = cam.matrixWorld.elements, dx = -e[8], dy = -e[9], dz = -e[10]; if (this.casters.length) { for (const m of this.casters) { m.visible = false; } this.casters.length = 0; }
     { const M = T4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).elements; let o = 0; for (const [r, s] of PL) { let l = 0; for (let i = 0; i < 4; i++) { Q.F[o + i] = M[3 + i * 4] + s * M[r + i * 4]; if (i < 3) l += Q.F[o + i] ** 2; } l = 1 / Math.sqrt(l); for (let i = 0; i < 4; i++) Q.F[o + i] *= l; o += 4; } }
     const cut = this.cut = this.at.distanceToSquared(p) > 2500; if (cut || this.list.distanceToSquared(p) > 300) this.relist(p);
