@@ -241,7 +241,7 @@ export function buildCity() {
   for (const k in props) { const m = props[k].mesh(roofGeo[k], k.startsWith('fire') || k === 'rig' ? dbl : solid, k); group.add(m); }
 
   { const river = new GB(); const X = 2785, Z0 = 640, Z1 = -4945, F = 15000, y = .35; for (const [a, b, c, d] of [[-F, F, -F, Z1], [-F, F, Z0, F], [-F, -X, Z1, Z0], [X, F, Z1, Z0]]) river.quad([a, y, d], [b, y, d], [b, y, c], [a, y, c], [0, 1, 0]); const m = new THREE.Mesh(river.build(), riverMat()); m.frustumCulled = false; group.add(m); }
-  const hero = boxes.slice(); boxes.push(...nearBoxes.sort((a, b) => a.d - b.d).slice(0, MAX_BOX - boxes.length)); // hero volumes first, then nearest massing
+  const hero = boxes.slice(); hero.forEach((b) => { b.rim = b.style < .5 ? 1.5 : 1.22; }); /* height of the parapet above the roof, .38 m thick */ boxes.push(...nearBoxes.sort((a, b) => a.d - b.d).slice(0, MAX_BOX - boxes.length)); // hero volumes first, then nearest massing
   const list = setBoxes(boxes);
   return { group, boxes: list, solids: hero.concat(massing), steam, roofs, ledge: ledges[0], plan, solid, dbl };
 }
