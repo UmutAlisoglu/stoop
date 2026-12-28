@@ -153,7 +153,7 @@ export function buildLive(shot) {
 
   // ------------------------------------------------ what the game calls
   const live = {
-    on: false, beat, prev: A, cur: B,
+    on: false, beat, prev: A, cur: B, cull: -.45, /* body feathers turned further away than this are not drawn */
     // start (or restart) from this state. Coming straight out of the shot, the bird carries on with what it was doing and eases over
     reset(S, t = 0) { read(S, i1); i1[IN.wr] = i1[IN.wp] = i1[IN.wy] = 0; i0.set(i1); s.set(i1); q0.copy(S.q); q1.copy(S.q); now = t; tA = tB = t; psi = Math.PI * 1.42; sat = i1[IN.perch] > .5 ? 9 : 0; S_.prepare(H); for (let i = 0; i < 6; i++) { aim(0); S_.settle(); } aim(0); S_.settle(); look.copy(S.look || S.q);
       slip.set(0, 0, 0); slipV.set(0, 0, 0); pPrev.copy(S.p); relP.fill(0); B.fill(0); B[P.body + 3] = B[P.head + 3] = B[P.footR + 6] = B[P.footL + 6] = 1; write(S, -1, B); A.set(B); fade = fade0 = 0; const c = shot && shot.recent(t); if (c && c.P.p.distanceTo(S.p) < 3) { fade = fade0 = .9; shotT = t; dp.copy(c.P.p).sub(S.p); mix(S); A.set(B); } has = true; fresh = true; live.version++; },

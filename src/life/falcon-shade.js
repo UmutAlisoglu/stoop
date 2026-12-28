@@ -27,7 +27,13 @@ vec3 shape(int o,float time,float wind,vec4 hq,float tp,float nk,vec3 ho,out vec
   p.xy*=1.-uTuck*.045*aD.w; rump(tp,p,N); vec4 q=headQ(hq,p.z); p=NECK+qrot(q,p-NECK)+reach(p.z,nk,ho); N=qrot(q,N);T=qrot(q,T);S=qrot(q,S);
   #endif
   return p*.01; }
-void main(){ vec3 N,T,S; vec3 p=shape(0,uTime,uWind.x,uHead,uTailP.x,uNeck.x,uOff,N,T,S); vec4 w=uBody*vec4(p,1.);
+uniform float uCull;
+void main(){ vec3 N,T,S;
+  #if !defined(SHADOW)&&!defined(DYN)
+  if(uCull>-1.){ /* live bird: body feathers on the far side are hidden by the body, skip them before the costly part */
+    vec3 a=texelFetch(uPose,ivec2(0,gl_InstanceID),0).xyz,n=texelFetch(uPose,ivec2(3,gl_InstanceID),0).xyz; vec4 q=headQ(uHead,a.z); vec3 g=(uBody*vec4((NECK+qrot(q,a-NECK))*.01,1.)).xyz; if(dot(normalize(mat3(uBody)*qrot(q,n)),normalize(uCam-g))<uCull){gl_Position=vec4(2.,2.,2.,1.);return;} }
+  #endif
+  vec3 p=shape(0,uTime,uWind.x,uHead,uTailP.x,uNeck.x,uOff,N,T,S); vec4 w=uBody*vec4(p,1.);
   #ifdef SHADOW
   gl_Position=uSunVP*w;
   #else
