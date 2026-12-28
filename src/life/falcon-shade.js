@@ -57,7 +57,7 @@ vec3 streetGlow(vec3 p,vec3 n){ return (vec3(1.5,.72,.26)*sat(.45-.55*n.y)+vec3(
 float selfVis(vec3 p,vec3 n,float rnd,float push){ vec3 s=(uSelfM*vec4(p+n*.0022+uSunDir*push,1.)).xyz; if(any(lessThan(s,vec3(.01)))||any(greaterThan(s,vec3(.99))))return 1.; float a=rnd*6.2832,v=0.; float blk=0.,nb=0.;
   for(int i=0;i<5;i++){float r=sqrt((float(i)+.5)/5.),t=a+float(i)*2.39996; float d=textureLod(uSelf,s.xy+vec2(cos(t),sin(t))*r*uSelfI.x*.010,0.).r; if(d<s.z-uSelfI.y*.0016){blk+=d;nb+=1.;}} if(nb<.5)return 1.; float pen=clamp((s.z-blk/nb)/uSelfI.y*.045,.0012,.010)*uSelfI.x;
   for(int i=0;i<8;i++){float r=sqrt((float(i)+.5)/8.),t=a+float(i)*2.39996; v+=step(s.z-uSelfI.y*.0016,textureLod(uSelf,s.xy+vec2(cos(t),sin(t))*r*pen,0.).r);} return v/8.; }
-float citySun(vec3 p,float rnd){ float v=0.; for(int i=0;i<4;i++){ vec3 o=(h31(float(i)*7.3+rnd*31.)-.5)*.5; v+=sunVis1(p+o);} return v*.25; }
+float citySun(vec3 p,float rnd){ float v=0.; for(int i=0;i<4;i++){ vec3 o=(fract(vec3(.25,.75,.5)*float(i)+rnd+vec3(0.,.33,.67))-.5)*.5; v+=sunVis1(p+o);} return v*.25; }
 `;
 export const FEATHER_FS = FEATHER + BIRDLIGHT + /* glsl */`
 uniform sampler2DArray uFeath; uniform float uTuckF,uFill,uGlow,uBack; flat in vec4 fA,fB,fC,fD; in vec3 vP,vN,vT,vS; in vec2 vX;
@@ -121,12 +121,12 @@ void main(){ vec3 n; vec3 p=place(aM.y<1.5?uCurl.x:uCurl.z,uFootR,uFootL,uHead,u
 }`;
 export const SOLID_FS = BIRDLIGHT + /* glsl */`
 in vec3 vP,vN,vC,vL; flat in float vM;
-void main(){ vec3 n=normalize(vN),v=normalize(uCam-vP); int M=int(vM+.5); vec3 alb=vC; float rough=.8,f0=.04,ao=1.; float px=ign(gl_FragCoord.xy+5.588238*uFrame);
+void main(){ vec3 n=normalize(vN),v=normalize(uCam-vP); int M=int(vM+.5); vec3 alb=vC; float rough=.8,f0=.04,ao=1.; float px=fract(ign(gl_FragCoord.xy)+.6180340*mod(uFrame,1024.)); /* even steps from frame to frame, so half shadows settle quickly */
   if(M==0){alb*=.75;ao=.7;} else if(M==1){ rough=.42; f0=.045; alb*=.80+.4*vn3(vL*vec3(7.,7.,2.)); } 
   else if(M==2){ // scutes and pebbled skin
-    if(vL.z<-12.){ alb*=.86+.28*vn3(vL*vec3(16.,16.,7.)); rough=.46; } /* cere and lids: smooth, waxy */ else { float s=vn3(vL*14.),q=abs(fract(vL.y*3.6+vL.z*2.2+.3*s)-.5)*2.; alb*=mix(.84,1.04,smoothstep(.0,.5,q))*(.90+.20*s)*vec3(1.,.90,.9); n=normalize(n+(h33(floor(vL*9.))-.5)*.14); rough=.42; } }
+    if(vL.z<-12.){ alb*=.93+.14*vn3(vL*vec3(16.,16.,7.)); rough=.46; } /* cere and lids: smooth, waxy */ else { float s=vn3(vL*14.),q=abs(fract(vL.y*3.6+vL.z*2.2+.3*s)-.5)*2.; alb*=mix(.84,1.04,smoothstep(.0,.5,q))*(.90+.20*s)*vec3(1.,.90,.9); n=normalize(n+(h33(floor(vL*9.))-.5)*.07); rough=.42; } }
   else if(M==3){ rough=.22; f0=.05; } else if(M==4){ rough=.05; f0=.045; }
-  if(dot(n,v)<.02)n=normalize(n+v*(.03-dot(n,v))); float cs=citySun(vP,px),sv=cs*selfVis(vP,n,px,vL.z<-12.&&M<4?.005:0.); float nl=dot(n,uSunDir),nv=max(dot(n,v),.03); vec3 irr=ambient(vP,n); if(M==2)irr=mix(irr,lum(irr)*vec3(1.12,1.,.80),.7); /* yellow skin stays yellow under a blue sky */
+  if(dot(n,v)<.02)n=normalize(n+v*(.03-dot(n,v))); float cs=citySun(vP,px),pu=vL.z<-12.&&M<4?.005:0.,sv=cs>0.?cs*.5*(selfVis(vP,n,px,pu)+selfVis(vP,n,fract(px*7.+.5),pu)):0.; /* few pixels, so twice the taps: bare skin shows every grain of a half shadow */ float nl=dot(n,uSunDir),nv=max(dot(n,v),.03); vec3 irr=ambient(vP,n); if(M==2)irr=mix(irr,lum(irr)*vec3(1.12,1.,.80),.7); /* yellow skin stays yellow under a blue sky */
   vec3 c=alb/PI*(irr*ao+uSunCol*sat((nl+(M==2?.18:.0))/(M==2?1.18:1.))*sv); if(M==2)c+=alb*vec3(1.,.5,.2)*uSunCol*.05*sat(-nl)*cs; c+=sunSpec(n,v,vec3(f0),rough,nl)*(M==4?cs:sv); vec3 r=reflect(-v,n),eb=envBRDF(vec3(f0),rough,nv); vec3 env; float ht;
   if(M==4||M==3||M==1){ env=traceRefl(vP+r*.3,r,r,rough,.01,ht); if(M==4){ /* wet and almost black: only what is bright shows in it, and there is always one catch light, high and towards the sun */
       float l=lum(env); env=mix(env,vec3(l),.5)*smoothstep(.15,2.2,l); env=min(env,vec3(1.6)); eb=min(eb,vec3(.07)); vec3 kd=normalize(vec3(uSunDir.x,0.,uSunDir.z)*.55+vec3(0.,.62,0.)+v*.75),h=normalize(kd+v); c+=mix(vec3(lum(sky(kd,5.))),uSunCol*.5,.35*cs)*.16*smoothstep(.978,.990,dot(n,h)); }
