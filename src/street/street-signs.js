@@ -4,10 +4,11 @@ import { GB, Inst, M4 } from '../city/geo.js';
 import { L } from '../city/textures.js';
 import { SHADE } from '../city/materials.js';
 import { HALF } from '../city/city.js';
-import { canvasTex, rbox } from './street-kit.js';
+import { canvasTex, rbox, Kind, Swarm, chunks } from './street-kit.js';
 
 const S = 4096;
 // mode m: 0 internally lit acrylic box, 1 painted panel under gooseneck lamps, 3 channel letters
+export const COUNT = { fascia: 24, blade: 10, hang: 12, neon: 8 };
 const AN = '"Arial Narrow","Helvetica Neue",Arial', AB = '"Arial Black",Arial', GE = 'Georgia,serif', TR = '"Trebuchet MS",Arial', IM = 'Impact,"Arial Narrow",Arial', CG = '"Century Gothic","Segoe UI",Arial', SC = '"Segoe Script","Brush Script MT",cursive', RO = 'Rockwell,Georgia,serif';
 const F = [
   { t: 'LIBERTY DELI', s: 'GROCERY  ·  COLD BEER  ·  HOT SOUP', m: 1, bg: '#8f1d15', fg: '#f6ead2', f: `900 104px ${AN}`, b: '#e8c98a' },
@@ -37,10 +38,11 @@ const F = [
 ];
 // tall neon blades: word, tube colour, border colour, painted face
 const B = [['HOTEL', '#ff3a24', '#ffd9a0', '#2c0d0a'], ['PARKING', '#ffb23c', '#ff5630', '#17150f'], ['DRUGS', '#46e6a0', '#ffffff', '#0d2018'], ['DINER', '#ff5d9e', '#7fd4ff', '#1b1a24'], ['PIZZA', '#ff5a1e', '#ffe0a0', '#26100b'], ['LIQUOR', '#58b8ff', '#ff4a34', '#101a2a'], ['BAR', '#ff3040', '#ffc860', '#1c1210'], ['BOOKS', '#ffd58a', '#58e0a0', '#122019'], ['MERIDIAN', '#ffe2b0', '#ff3a24', '#30100c'], ['JAZZ', '#7fb4ff', '#ff5da8', '#13131f']];
+export const BLADE_COL = B.map((b) => { const h = new THREE.Color(b[1]); return [h.r, h.g, h.b]; }), LETTERS = F.map((d) => d.m);
 const HANG = [['BARBER', '#f1ebdd', '#a31d1d', RO], ['Rx', '#0f6a43', '#ffffff', GE], ['TATTOO', '#141414', '#e7e1d1', IM], ['CAFÉ', '#23180f', '#e6cfa0', GE], ['FLORIST', '#e9e4d4', '#2c5a3c', GE], ['ATM', '#143d7a', '#ffffff', AB], ['TEA', '#5a7a3c', '#f4efdc', CG], ['PAWN', '#c89a20', '#191512', AB], ['LOCKS', '#b03a16', '#fff0d8', AN], ['VINYL', '#e3dccb', '#1a1a1a', AB], ['SUBS', '#d9a028', '#7a1712', IM], ['PHO', '#7a1712', '#f3d79a', GE]];
 const NEON = [['OPEN', '#ff3322', '#3f8cff'], ['ATM', '#36ff9a', '#ff4a30'], ['COCKTAILS', '#ff4fa0', '#58d0ff'], ['Psychic', '#c06cff', '#ff5a9a'], ['LOTTO', '#ffc23a', '#ff3a2a'], ['REPAIR', '#48b8ff', '#ff5030'], ['Espresso', '#ffb060', '#ff4a34'], ['24 HRS', '#ff3a30', '#ffe0a0']];
 const rc = (x, y, w, h) => [x / S, 1 - (y + h) / S, w / S, h / S];
-export const RECT = { fascia: (i) => rc((i % 3) * 1364 + 2, Math.floor(i / 3) * 198 + 2, 1358, 194), blade: (i) => rc(i * 204 + 2, 1602, 200, 1176), hang: (i) => rc(2050 + (i % 6) * 340, 1602 + Math.floor(i / 6) * 334, 330, 330), neon: (i) => rc(2050 + (i % 4) * 510, 2272 + Math.floor(i / 4) * 250, 500, 240), bill: (i) => [rc(2, 2790, 1296, 1296), rc(1302, 2790, 1296, 1296), rc(2604, 2790, 1486, 640), rc(2604, 3436, 1486, 204)][i], side: rc(2604, 3646, 560, 224), post: (i) => rc(3170 + i * 306, 3646, 302, 442), plate: (i) => rc(2604 + (i % 2) * 280, 3876 + Math.floor(i / 2) * 70, 276, 66), menu: rc(2604, 4018, 560, 72) };
+export const RECT = { fascia: (i) => rc((i % 3) * 1364 + 2, Math.floor(i / 3) * 198 + 2, 1358, 194), blade: (i) => rc(i * 204 + 2, 1602, 200, 1176), hang: (i) => rc(2050 + (i % 6) * 340, 1602 + Math.floor(i / 6) * 334, 330, 330), neon: (i) => rc(2050 + (i % 4) * 510, 2272 + Math.floor(i / 4) * 250, 500, 240), bill: (i) => [rc(2, 2790, 1296, 1296), rc(1302, 2790, 1296, 1296), rc(2604, 2790, 1486, 640), rc(2604, 3436, 1486, 204)][i], side: rc(2604, 3646, 560, 224), post: (i) => rc(3170 + i * 306, 3646, 302, 442), plate: (i) => rc(2604 + (i % 2) * 280, 3876 + Math.floor(i / 2) * 70, 276, 66), menu: rc(2604, 4018, 390, 72), subway: rc(2998, 4018, 166, 72) };
 export const PLATE = ['W 41 ST', 'W 42 ST', 'W 43 ST', 'ONE WAY'];
 
 function atlas() {
@@ -60,9 +62,12 @@ function atlas() {
   [['#101820', '#e8e2d4', 'NOCTURNE', 'streaming now'], ['#d8cfbd', '#1b1b1b', 'HALCYON', 'autumn / winter'], ['#5a1420', '#f3dfb8', 'THE LONG FALL', 'now in previews']].forEach(([bg, fg, a, b], i) => box(RECT.post(i), (W, H) => { x.fillStyle = bg; x.fillRect(0, 0, W, H); x.fillStyle = rad(W * .5, H * .42, H * .42, [[0, i === 1 ? '#b98a62' : i ? '#e0703a' : '#6d86a4'], [1, 'rgba(0,0,0,0)']]); x.fillRect(0, 0, W, H); x.fillStyle = i === 1 ? '#5b3a2a' : '#0a0a0e'; x.beginPath(); x.ellipse(W * .5, H * .36, 34, 44, 0, 0, 7); x.fill(); x.beginPath(); x.moveTo(W * .24, H * .72); x.quadraticCurveTo(W * .3, H * .48, W * .5, H * .46); x.quadraticCurveTo(W * .7, H * .48, W * .76, H * .72); x.fill(); x.fillStyle = fg; x.font = `700 46px ${i === 1 ? GE : AN}`; fit(a, W / 2, H * .84, W * .86); x.font = `400 21px ${CG}`; fit(b, W / 2, H * .92, W * .8); }));
   PLATE.forEach((t, i) => box(RECT.plate(i), (W, H) => { const ow = i === 3; x.fillStyle = ow ? '#0c0c0c' : '#0b5a37'; x.fillRect(0, 0, W, H); x.strokeStyle = '#e9ece6'; x.lineWidth = 3; x.strokeRect(4, 4, W - 8, H - 8); x.fillStyle = '#f1f3ee'; if (ow) { x.beginPath(); x.moveTo(14, H / 2); x.lineTo(56, 10); x.lineTo(56, 20); x.lineTo(W - 14, 20); x.lineTo(W - 14, H - 20); x.lineTo(56, H - 20); x.lineTo(56, H - 10); x.fill(); x.fillStyle = '#0c0c0c'; x.font = `900 25px ${AN}`; x.fillText(t, W * .56, H * .52); } else { x.font = `700 44px ${AN}`; fit(t, W / 2, H * .54, W * .86); } }));
   box(RECT.menu, (W, H) => { x.fillStyle = '#f2c22c'; x.fillRect(0, 0, W, H); x.fillStyle = '#9c1710'; x.font = `900 50px ${AN}`; fit('KEBAB  ·  RICE  ·  FALAFEL  ·  COLD DRINKS', W / 2, H * .54, W * .94); });
+  box(RECT.subway, (W, H) => { x.fillStyle = '#0a0b0c'; x.fillRect(0, 0, W, H); x.fillStyle = '#e8ebe6'; x.fillRect(0, 7, W, 3); x.font = `700 38px ${CG}`; fit('SUBWAY', W / 2, H * .60, W * .86); });
   return canvasTex(c); }
 
-const VS = /* glsl */`in vec4 aS; in vec2 aL; out vec2 vU,vL; out vec3 vP,vN; flat out vec4 vS; void main(){ vec4 w=vec4(position,1.); vP=w.xyz; vU=uv; vL=aL; vN=normal; vS=aS; vCur=uVP*w; vPrv=uPrevVP*w; gl_Position=uPV*w; }`; // aS: mode, emission, width, height
+// one quad per printed face. aI: atlas rectangle, aT: mode, emission, depth flag of channel letters
+const VS = /* glsl */`in vec4 aI,aT; out vec2 vU,vL; out vec3 vP,vN; flat out vec4 vS; void main(){ mat4 M=instanceMatrix; vec4 w=M*vec4(position,1.); vP=w.xyz; vL=position.xy+.5; vU=aI.xy+vL*aI.zw; vN=normalize(M[2].xyz); vS=vec4(aT.x,aT.y,length(M[0].xyz),aT.z>0.?aT.z-1.:M[1].y); vCur=uVP*w; vPrv=uPrevVP*w; gl_Position=uPV*w; }`; // vS: mode, emission, width, height
+export function signKind(group) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); return new Kind(group, 'signs', [{ geo: g, mat: mat(VS, FS, { name: 'signs', uniforms: { tS: { value: atlas() } } }), to: 1400, cap: 3200 }], 2, 0); }
 const FS = SHADE + /* glsl */`in vec2 vU,vL; in vec3 vP,vN; flat in vec4 vS; uniform sampler2D tS;
 void main(){ vec4 t=texture(tS,vU); vec3 c=pow(t.rgb,vec3(2.2)),n=normalize(vN); float m=vS.x; vec2 s=vS.zw,q=vL*s; float ed=min(min(q.x,s.x-q.x),min(q.y,s.y-q.y)); vec3 em=vec3(0),alb=c*.75; float rough=.48; float dirt=.55+.6*fbm2(vP.zy*vec2(1.7,.9)+vP.x*3.)+.12*vn2(vP.zy*vec2(9.,1.3)+vP.x*9.);
   if(m<.5){ float k=abs(fract(vL.y*max(1.,floor(s.y/.32)))-.5)*2.,tb=.78+.34*(1.-k*k); float e=smoothstep(.0,.16,ed)*.35+.65; em=c*vS.y*tb*e*mix(.8,1.05,dirt); alb=c*.5; float fr=smoothstep(.030,.024,ed); em*=1.-fr; alb=mix(alb,vec3(.28),fr); }
@@ -73,10 +78,10 @@ void main(){ vec4 t=texture(tS,vU); vec3 c=pow(t.rgb,vec3(2.2)),n=normalize(vN);
   else { float l=max(c.r,max(c.g,c.b))*t.a; if(l<.05)discard; em=c*t.a*vS.y; alb=vec3(.02); }
   vec3 fb;float F; vec3 col=shadeSolid(vP,n,n,alb,rough,0.,1.,ign(gl_FragCoord.xy+5.588*uFrame),fb,F); emitG(col+em,n,rough,0.,vec3(0),0.); }`;
 
-export function buildSigns(group, city, emit, lamps, R) {
-  const D = { p: [], n: [], u: [], s: [], l: [], i: [] }, k = new GB(), g = new GB(), fronts = [];
+export function buildSigns(group, city, emit, lamps, R, kind) {
+  const faces = new Swarm(kind, true), k = new GB(), g = new GB(), fronts = [];
   // c centre, ux the reader's right, r atlas rect
-  const face = (c, ux, w, h, r, mode, e, hh = h) => { const b = D.p.length / 3, N = [-ux[2], 0, ux[0]]; for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { D.p.push(c[0] + ux[0] * (u - .5) * w, c[1] + (v - .5) * h, c[2] + ux[2] * (u - .5) * w); D.n.push(...N); D.u.push(r[0] + u * r[2], r[1] + v * r[3]); D.s.push(mode, e, w, hh); D.l.push(u, v); } D.i.push(b, b + 1, b + 2, b, b + 2, b + 3); };
+  const face = (c, ux, w, h, r, mode, e, hh) => { const q = faces.add(c[0], c[1], c[2], Math.atan2(-ux[2], ux[0]), 1, r, [mode, e, hh === undefined ? 0 : hh + 1, 0], Math.hypot(w, h) / 2); q.sx = w; q.sy = h; };
   const steel = (c = [.10, .10, .105], m = .5, r = 1.2) => k.set(L.METAL, c, m, r), right = (s) => (s < 0 ? [0, 0, -1] : [0, 0, 1]); const slab = (x0, x1, y0, y1, z0, z1, r) => rbox(k, Math.min(x0, x1), y0, z0, Math.max(x0, x1), y1, z1, r); const COL = B.map((b) => { const h = new THREE.Color(b[1]); return [h.r, h.g, h.b]; });
   const blade = (i, s, z, y, h) => { const w = h / 1176 * 200 * 1.08, x = s * (HALF - .55 - w / 2); steel([.07, .066, .066], .03, 2.6); rbox(k, x - w / 2 - .05, y - .06, z - .20, x + w / 2 + .05, y + h + .06, z + .20, .05); for (const f of [.12, .5, .88]) k.tube([x + s * w / 2, y + h * f, z], [s * HALF, y + h * f, z], .035, .035, 6); k.tube([x, y + h, z], [s * HALF, y + h + w * 1.1, z], .012, .012, 4); for (const f of [1, -1]) face([x, y + h / 2, z + f * .212], [f, 0, 0], w, h, RECT.blade(i), 2, 5.5); emit.push({ p: [x - s * 1.2, y + h / 2, z], r: h * .22, c: COL[i].map((v) => v * 2.6) }); };
   blade(0, -1, -258, 14, 12); blade(1, 1, -289, 9.5, 8.5); blade(4, 1, -181, 7.8, 6); blade(3, -1, -204, 7.8, 6.4); blade(6, 1, -262, 7.8, 5); blade(5, -1, -300, 7.8, 6.8); blade(2, -1, -150, 8, 7); blade(7, 1, -334, 8.2, 6.2); blade(1, -1, -385, 9.5, 9); blade(9, 1, -402, 8, 6); blade(0, 1, -436, 13, 11); blade(6, -1, -420, 7.6, 5); blade(2, -1, -462, 8, 7); blade(5, 1, -520, 8.5, 8);
@@ -98,6 +103,6 @@ export function buildSigns(group, city, emit, lamps, R) {
     const z = -272, x1 = -HALF, x0 = -HALF + 4.2, W = [1., .66, .30]; k.set(L.METAL, [.55, .10, .05], .35, 1.0); for (const [a, b] of [[5.32, 5.52], [7.12, 7.34]]) rbox(k, x1, a, z - 6.6, x0 + .1, b, z + 6.6, .04); steel([.05, .045, .045]); k.box(x1, 5.5, z - 6.46, x0 - .02, 7.14, z + 6.46); k.set(L.METAL, [.62, .45, .20], .8, .8); for (const o of [0, .12]) rbox(k, x1, 7.34 + o, z - 5.6 + o * 9, x0 - .3 - o * 3, 7.44 + o, z + 5.6 - o * 9, .03);
     face([x0 + .005, 6.32, z], [0, 0, -1], 12.5, 1.56, RECT.bill(3), 0, 1.5); for (const f of [1, -1]) face([(x0 + x1) / 2, 6.32, z + f * 6.475], [f, 0, 0], 3.9, 1.56, RECT.side, 0, 1.5);
     for (const y of [5.42, 7.23]) { for (let i = 0; i < 44; i++) lamps.disc([x0 + .105, y, z - 6.4 + i * .298], [1, 0, 0], .042, .042, W, 9 + (i % 3 ? 0 : 7), 2); for (let i = 0; i < 14; i++) for (const f of [1, -1]) lamps.disc([x1 + .2 + i * .298, y, z + f * 6.605], [0, 0, f], .042, .042, W, 9 + (i % 3 ? 0 : 7), 2); } for (let a = 0; a < 9; a++) for (let b = 0; b < 27; b++) lamps.disc([x1 + .35 + a * .45, 5.31, z - 6.1 + b * .47], [0, -1, 0], .05, .05, [1., .70, .36], 16, 2); emit.push({ p: [-11, 4.6, z], r: 2.6, c: [6, 3.8, 1.8] }); blade(8, -1, -264.6, 8.2, 10.5); }
-  const flush = () => { const G = new THREE.BufferGeometry(); for (const [n, a, c] of [['position', D.p, 3], ['normal', D.n, 3], ['uv', D.u, 2], ['aS', D.s, 4], ['aL', D.l, 2]]) G.setAttribute(n, new THREE.Float32BufferAttribute(a, c)); G.setIndex(D.i); const me = new THREE.Mesh(G, mat(VS, FS, { name: 'signs', uniforms: { tS: { value: atlas() } } })); me.frustumCulled = false; me.name = 'signs'; group.add(me); for (const [q, m, n] of [[k, city.solid, 'sign-steel'], [g, city.dbl, 'awnings']]) { const o = new Inst().add(M4(0, 0, 0)).mesh(q.build(), m, n); o.frustumCulled = false; group.add(o); } };
-  return { face, fronts, steel: k, cloth: g, flush };
+  const flush = () => { for (const [q, m, n] of [[k, city.solid, 'sign-steel'], [g, city.dbl, 'awnings']]) { chunks(group, new Inst().add(M4(0, 0, 0)).mesh(q.build(), m, n), 180, 420); } };
+  return { face, faces, fronts, steel: k, cloth: g, flush };
 }
