@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { U, mat, rng, clamp, smooth, lerp } from '../engine/core.js';
 import { pos as falconPos, cameraPose, noise } from '../shot/timeline.js';
 import { pigeonGeo, downGeo } from './birds-geo.js';
-import { buildHelis } from './birds-heli.js';
+import { buildHelis } from './birds-heli.js'; import { buildFlocks, buildDown, LIVE_BIRDS } from './flocks.js';
 
 // ------------------------------------------------------------------ pigeon rig, evaluated twice (now and previous frame)
 const RIG = /* glsl */`
@@ -78,7 +78,8 @@ const DOWN_FS = /* glsl */`in vec2 vU; in vec3 vP,vN; void main(){ float a=abs(v
 
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
 class Batch { constructor(geo, m, n, names) { this.a = {}; this.n = n; for (const k of names) { const b = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); b.setUsage(THREE.DynamicDrawUsage); geo.setAttribute(k, b); this.a[k] = b; } geo.instanceCount = n; this.mesh = new THREE.Mesh(geo, m); this.mesh.frustumCulled = false; }
-  set(k, i, x, y, z, w) { const a = this.a[k].array; i *= 4; a[i] = x; a[i + 1] = y; a[i + 2] = z; a[i + 3] = w; } flush() { for (const k in this.a) this.a[k].needsUpdate = true; } }
+  set(k, i, x, y, z, w) { const a = this.a[k].array; i *= 4; a[i] = x; a[i + 1] = y; a[i + 2] = z; a[i + 3] = w; } flush() { for (const k in this.a) this.a[k].needsUpdate = true; }
+  show(n) { const g = this.mesh.geometry; this.mesh.visible = n > 0; g.instanceCount = n; if (n) for (const k in this.a) { const b = this.a[k]; b.clearUpdateRanges(); b.addUpdateRange(0, n * 4); b.needsUpdate = true; } } }
 
 export function buildBirds({ renderer, city, tdepth }) {
   const group = new THREE.Group(), fx = new THREE.Group(), R = rng(90210), L = city.ledge; const birdMat = mat(VS, FS, { name: 'pigeon', side: THREE.DoubleSide });
@@ -128,7 +129,7 @@ export function buildBirds({ renderer, city, tdepth }) {
   // ------------------------------------------------ down shaken loose by the burst
   const ND = 46, downs = []; for (let i = 0; i < ND; i++) { const src = flock[Math.floor(R() * N)]; const lane = i < 16; const D = { T: lane ? T0 - 1.3 : src.T + R() * .12, s: .018 + R() * R() * .036, ax: new THREE.Vector3(R() - .5, R() - .5, R() - .5).normalize(), w: 1.5 + R() * 5, ph: R() * 6.28, sink: .22 + R() * .3 };
     if (lane) { const s = path[Math.floor((2.45 + R() * .85) * 200)]; const an = R() * 6.28, rr = .75 + R() * 2.6; D.p0 = s.c.clone().add(new THREE.Vector3(Math.cos(an) * rr, 0, Math.sin(an) * rr)); if (D.p0.x < L.x + 1) D.p0.x = L.x + 1 + R(); D.v = new THREE.Vector3(); } else { D.p0 = src.p0.clone(); D.v = new THREE.Vector3(1.5 + R() * 4, .5 + R() * 2.5, (R() - .5) * 4); } D.q0 = new THREE.Quaternion().setFromAxisAngle(D.ax, R() * 6.28); downs.push(D); }
-  const down = new Batch(downGeo(), mat(DOWN_VS, DOWN_FS, { name: 'down', side: THREE.DoubleSide }), ND, ['iP', 'iQ', 'iPp', 'iQp']); group.add(down.mesh);
+  const downMat = mat(DOWN_VS, DOWN_FS, { name: 'down', side: THREE.DoubleSide }), down = new Batch(downGeo(), downMat, ND, ['iP', 'iQ', 'iPp', 'iQp']); group.add(down.mesh);
   const evalDown = (D, t, p, q) => { const s = Math.max(0, t - D.T), k = .28; p.copy(D.p0).addScaledVector(D.v, k * (1 - Math.exp(-s / k))); p.y -= D.sink * s; p.x += .10 * (Math.sin(s * 3.1 + D.ph) - Math.sin(D.ph)) + .35 * s; p.z += .09 * (Math.cos(s * 2.6 + D.ph) - Math.cos(D.ph)) + .15 * s; q.setFromAxisAngle(D.ax, D.w * s + .6 * Math.sin(s * 4 + D.ph)).multiply(D.q0); };
 
   // ------------------------------------------------ second flock wheeling over the far end of the street
@@ -136,14 +137,21 @@ export function buildBirds({ renderer, city, tdepth }) {
   const WC = { x: 0, y: 47, z: -470, vz: -24, ax: 7.0, az: 17, w: .72, ph: 2.2 }; const wheelAt = (B, t, o) => { const th = (t - B.lag) * WC.w + WC.ph, c = Math.cos(th), s = Math.sin(th); const br = 1 + .22 * Math.sin(t * .9 + 1.); o.set(WC.x + WC.ax * c + (B.o.x * .75 * Math.abs(s) + B.o.x * .45) * br, WC.y + 5.5 * Math.sin(th * 2 + .6) + B.o.y * br + .35 * Math.sin(t * 2.3 + B.ph), WC.z + WC.vz * (t - 11.5) + WC.az * s + B.o.z * br + .4 * Math.cos(t * 1.9 + B.ph)); return o; };
   const evalWheel = (B, t, o) => { const h = .05; wheelAt(B, t, o.p); wheelAt(B, t + h, va); wheelAt(B, t - h, vb); vc.copy(va).add(vb).addScaledVector(o.p, -2).multiplyScalar(1 / (h * h)); va.sub(vb).multiplyScalar(.5 / h); orient(va, vc, .08, 0, o.q); const gl = smooth(.35, .8, Math.sin(t * 1.3 + B.r * 2.2)); o.ph = (t * B.f + B.ph) * Math.PI * 2; o.amp = lerp(.68, .05, gl); o.fold = 0; o.clap = .22 * gl; o.tail = .3; o.tp = 0; o.legs = 0; o.perch = 0; o.hy = 0; o.hp = 0; return o; };
 
-  const helis = buildHelis({ tdepth }); group.add(helis.group); fx.add(helis.fx);
+  // ------------------------------------------------ the game: free flocks with the same birds and the same materials, taking over whoever is on screen
+  const crowd = [new Batch(pigeonGeo(0), birdMat, LIVE_BIRDS.NEAR, KEYS), new Batch(pigeonGeo(1), birdMat, LIVE_BIRDS.N, KEYS), new Batch(downGeo(), downMat, LIVE_BIRDS.ND, ['iP', 'iQ', 'iPp', 'iQp'])]; ['pigeons-live', 'pigeons-live-far', 'feathers-live'].forEach((n, i) => { crowd[i].mesh.name = n; crowd[i].show(0); group.add(crowd[i].mesh); });
+  const middle = { lag: 0, ph: 0, o: new THREE.Vector3() }, snap = (fn, B, t, go) => { const o = fn(B, t, S()), h = .004, v = fn(B, t + h, S()).p.sub(fn(B, t - h, S()).p).multiplyScalar(.5 / h); return { p: o.p, q: o.q, v, ph: o.ph, amp: o.amp, sits: o.perch > .5, yaw: B.yaw0 || 0, seed: B.seed, sc: B.sc, go, born: go }; };
+  const actors = (t) => { const L = []; if (t > 9) L.push({ slot: 0, birds: wheel.map((B) => snap(evalWheel, B, t, t - 9)), track: (x, o) => wheelAt(middle, x, new THREE.Vector3()).toArray().forEach((v, i) => (o['xyz'[i]] = v)) }); if (t < T0 + 2.2) for (const k of [0, 1]) L.push({ slot: 1 + k, birds: flock.filter((B) => B.i % 2 === k).map((B) => snap(evalBird, B, t, B.T)) }); return L; };
+  const free = buildFlocks({ near: crowd[0], far: crowd[1], down: buildDown(crowd[2], () => new THREE.Vector3()), actors }), live = free.live;
+
+  const helis = buildHelis({ tdepth, solids: city.solids }); group.add(helis.group); fx.add(helis.fx);
 
   const pq = new THREE.Vector3(), pp = new THREE.Vector3(), qa = new THREE.Quaternion(), qb = new THREE.Quaternion();
   const update = (t, tPrev, cam) => {
-    const near = t < T0 + 2.2; batch.mesh.visible = near; down.mesh.visible = near && t > T0 - 1.4; if (near) { for (let i = 0; i < N; i++) put(batch, i, flock[i], evalBird(flock[i], t, A), evalBird(flock[i], tPrev, Bp)); batch.flush(); }
+    if (cam) free.watch(cam); if (live.on) free.draw(t, tPrev); else if (crowd[0].mesh.visible || crowd[1].mesh.visible || crowd[2].mesh.visible) crowd.forEach((c) => c.show(0));
+    const near = t < T0 + 2.2 && !live.on; batch.mesh.visible = near; down.mesh.visible = t < T0 + 2.2 && t > T0 - 1.4; if (near) { for (let i = 0; i < N; i++) put(batch, i, flock[i], evalBird(flock[i], t, A), evalBird(flock[i], tPrev, Bp)); batch.flush(); }
     if (down.mesh.visible) { for (let i = 0; i < ND; i++) { const D = downs[i]; evalDown(D, t, pq, qa); evalDown(D, tPrev, pp, qb); const s = t < D.T ? 0 : D.s; down.set('iP', i, pq.x, pq.y, pq.z, s); down.set('iQ', i, qa.x, qa.y, qa.z, qa.w); down.set('iPp', i, pp.x, pp.y, pp.z, 0); down.set('iQp', i, qb.x, qb.y, qb.z, qb.w); } down.flush(); }
-    far.mesh.visible = t > 9; if (far.mesh.visible) { for (let i = 0; i < NW; i++) put(far, i, wheel[i], evalWheel(wheel[i], t, A), evalWheel(wheel[i], tPrev, Bp)); far.flush(); }
-    helis.update(t, tPrev, cam); };
-  if (typeof window !== 'undefined') window.__birds = { update, flock, T0, F0, WC, path, evalBird: (i, t) => evalBird(flock[i], t, S()), wheelAt: (i, t) => wheelAt(wheel[i], t, new THREE.Vector3()), batch, far, down, helis };
-  return { group, fx, update };
+    far.mesh.visible = t > 9 && !live.on; if (far.mesh.visible) { for (let i = 0; i < NW; i++) put(far, i, wheel[i], evalWheel(wheel[i], t, A), evalWheel(wheel[i], tPrev, Bp)); far.flush(); }
+    helis.update(t, tPrev, live.on); };
+  if (typeof window !== 'undefined') window.__birds = { update, flock, T0, F0, WC, path, evalBird: (i, t) => evalBird(flock[i], t, S()), wheelAt: (i, t) => wheelAt(wheel[i], t, new THREE.Vector3()), batch, far, down, helis, live, free, crowd };
+  return { group, fx, update, live };
 }
