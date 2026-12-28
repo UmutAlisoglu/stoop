@@ -135,7 +135,7 @@ void main(){ vec3 n=normalize(vN),rd=normalize(vP-uCam); if(!gl_FrontFacing)n=-n
 const BN = Object.keys(BODY), HN = Object.keys(HEAD), B = Object.fromEntries(BN.map((n, i) => [n, i])), H = Object.fromEntries(HN.map((n, i) => [n, i]));
 // which body, head and item stand for each figure of the shot
 const CAST = [['overcoat', 'part', 'case'], ['longcoat', 'long', 'tote'], ['puffer', 'beanie', 'none'], ['hoodie', 'hood', 'pack'], ['bomber', 'short', 'pack'], ['trench', 'bun', 'tote'], ['parka', 'cap', 'none'], ['overcoat', 'short', 'brolly'], ['puffer', 'long', 'phone']];
-const mod = (a, n) => ((a % n) + n) % n, NEAR = 16, MID = 44, FAR = 105, GONE = 420;
+const mod = (a, n) => ((a % n) + n) % n, NEAR = 14, MID = 38, FAR = 90, GONE = 420;
 
 export function buildPeople(group, shadeKind, streets, game) {
   const m_ = (n, v) => mat(PVS, noisy(PFS), { name: 'ped-' + n, side: THREE.DoubleSide, uniforms: { uV: { value: new THREE.Vector4(...v) }, uGlow, uNz } }), two = (n, g0, g1, m, c0, c1, far) => new Kind(group, 'ped-' + n, [{ geo: g0, mat: m, to: NEAR, cap: c0 }, { geo: g1, mat: m, to: MID, cap: c1 }, ...(far ? [far] : [])], 1.3, .95);
@@ -180,4 +180,4 @@ export function buildPeople(group, shadeKind, streets, game) {
     for (let i = 0; i < streets.nv; i++) if (streets.vis[i].d * streets.vis[i].d * eye.k2 < G2) seg(streets.vis[i]); } };
 }
 // a person of a few pixels
-function speck(o) { const f = new Fig(.1), F = o.fem ? 1 : 0; for (const s of [-1, 1]) f.loft([[.0, .05, .09, s * .09, .02], [.5, .06, .07, s * .09, 0], [.92, .09, .10, s * .09, 0]], 4, 1, s, LEGS); f.loft([[Math.max(o.hem, .5), .19, .15], [1.1, F ? .16 : .18, .13], [1.42, F ? .19 : .23, .12], [1.52, .06, .06]], 5, 0, 0, COAT); for (const s of [-1, 1]) f.loft([[.74, .03, .04, s * .26, 0], [1.42, .06, .07, s * .22, 0]], 4, 3, s, COAT); f.loft([[1.5, .06, .06], [1.62, .085, .10], [1.77, .05, .06]], 5, 4, 0, o.hat ? HAT : HAIR); return f.build(); }
+function speck(o) { const f = new Fig(.1), F = o.fem ? 1 : 0; for (const s of [-1, 1]) f.loft([[.0, .05, .09, s * .09, .02], [.92, .09, .09, s * .09, 0]], 3, 1, s, LEGS); f.loft([[Math.max(o.hem, .5), .19, .15], [1.42, F ? .19 : .23, .12], [1.52, .06, .06]], 5, 0, 0, COAT); for (const s of [-1, 1]) f.loft([[.74, .03, .04, s * .26, 0], [1.42, .06, .07, s * .22, 0]], 3, 3, s, COAT); f.loft([[1.5, .06, .06], [1.62, .085, .10], [1.77, .05, .06]], 4, 4, 0, o.hat ? HAT : HAIR); return f.build(); }

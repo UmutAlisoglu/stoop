@@ -15,9 +15,9 @@ const mod = (a, n) => ((a % n) + n) % n, fr = (v) => v - Math.floor(v);
 export function buildTraffic(group, fxg, td, streets, game) {
   const R = rng(4242), dec = decals(), mats = {}; for (const k of TN) mats[k] = [carMat(k, dec), carMat(k, dec, true)];
   const fm = farMat(), farP = [0, 1, 2].map((i) => new Pool(group, farGeo(i), fm, 500, 'car-far' + i)), bare = [0, 1].map((i) => new Pool(group, farGeo(i * 2, 1), fm, i ? 900 : 2600, 'car-dot' + i)), sil = { sedan: 0, csuv: 1, mini: 1, fsuv: 1, van: 2, bus: 2, cab: 2 };
-  const body = TN.map((k) => new Kind(group, k, [{ geo: carGeo(k, 0), mat: mats[k][0], to: 22, cap: 24 }, { geo: carGeo(k, 1), mat: mats[k][0], to: 85, cap: 90 }, { geo: carGeo(k, 2), mat: mats[k][1], to: 175, cap: 120 }, { pool: farP[sil[k]], to: 620, scale: [TYPES[k].W, TYPES[k].H, TYPES[k].L] }, { pool: bare[sil[k] >> 1], to: 3200, scale: [TYPES[k].W, TYPES[k].H, TYPES[k].L] }], TYPES[k].L / 2 + 1, .8));
+  const body = TN.map((k) => new Kind(group, k, [{ geo: carGeo(k, 0), mat: mats[k][0], to: 20, cap: 24 }, { geo: carGeo(k, 1), mat: mats[k][0], to: 62, cap: 90 }, { geo: carGeo(k, 2), mat: mats[k][1], to: 140, cap: 120 }, { pool: farP[sil[k]], to: 620, scale: [TYPES[k].W, TYPES[k].H, TYPES[k].L] }, { pool: bare[sil[k] >> 1], to: 3200, scale: [TYPES[k].W, TYPES[k].H, TYPES[k].L] }], TYPES[k].L / 2 + 1, .8));
   // one roof sign and one advertising board fit every cab: they are set on its roof
-  const S0 = TYPES.sedan, gear = [0, 1].map((ad) => new Kind(group, 'gear' + ad, [{ geo: taxiGear(S0, ad, 0), mat: mats.sedan[0], to: 46, cap: 60 }, { geo: taxiGear(S0, ad, 1), mat: mats.sedan[0], to: 300, cap: 300 }], 1.2, 1.6)), lift = TT.map((T) => [-.22, .10].map((z) => roofAt(T, z) - roofAt(S0, z)));
+  const S0 = TYPES.sedan, gear = [0, 1].map((ad) => new Kind(group, 'gear' + ad, [{ geo: taxiGear(S0, ad, 0), mat: mats.sedan[0], to: 36, cap: 60 }, { geo: taxiGear(S0, ad, 1), mat: mats.sedan[0], to: 230, cap: 300 }], 1.2, 1.6)), lift = TT.map((T) => [-.22, .10].map((z) => roofAt(T, z) - roofAt(S0, z)));
   const F = fxMaterials(td), fx = {}; for (const k in F) fx[k] = new Kind(fxg, 'fx-' + k, [{ geo: fxQuad(), mat: F[k], to: k === 'glow' ? 1500 : k === 'shade' ? 270 : k === 'beam' ? 170 : 150, cap: k === 'shade' ? 2200 : 700 }], k === 'beam' ? 26 : k === 'streak' ? 30 : k === 'spill' ? 7 : 6, 0, k === 'shade' ? -9 : -5);
 
   // ---- one car and every light it throws
@@ -65,7 +65,7 @@ export function buildTraffic(group, fxg, td, streets, game) {
     const rec = (x, z, ry, ty, h, o, code) => slot.add(parked, x, 0, z, ry, [...o.col, o.kind], [0, code, 0, h], ty, o.cab ? 1 : 0, 0);
     if (s.ax === 'z') { const X = s.k * COL, dir = s.k & 1 ? -1 : 1; for (const e of [-1, 1]) park(19.5, BLOCK - 19.5, (a, u, y, ty, h, o, c) => rec(X + e * (PARK_S + u), -s.j * BLOCK - a, (dir > 0 ? 0 : Math.PI) + y, ty, h, o, c)); }
     else { const Z = -s.j * BLOCK; for (const e of [-1, 1]) { // the kerb behind every other junction stays free for buses and taxis
-      const k0 = e > 0 ? s.k : s.k + 1, bay = mod(k0, 2) === 1, a0 = (k0 % 4 === 0 ? 20 : 15), a1 = COL - ((k0 + e) % 4 === 0 ? 20 : 14.5); park(bay ? BAY + 21 : a0, a1, (a, u, y, ty, h, o, c) => rec(k0 * COL + e * a, Z + e * (LANES[2] + .42 + u), e * Math.PI / 2 + y, ty, h, o, c)); } } });
+      const k0 = e > 0 ? s.k : s.k + 1, bay = mod(k0, 2) === 1, a0 = (k0 % 4 === 0 ? 20 : 15), a1 = COL - ((k0 + e) % 4 === 0 ? 20 : 14.5); park(bay ? BAY + 21 : a0, a1, (a, u, y, ty, h, o, c) => { const x = k0 * COL + e * a; if (game || s.j < -9 || s.j > 14 || Math.abs(x) > 216) rec(x, Z + e * (LANES[2] + .42 + u), e * Math.PI / 2 + y, ty, h, o, c); }); } } }); // in the shot the scripted cross traffic drives in the kerb lane
 
   const tick = (t) => {
     for (let e = 0; e < all.length; e++) { const c = all[e]; let x = c.x, z = c.z, vx = c.vx, vz = 0, cs = c.c, n = c.n, br = c.brake, code = 0;
