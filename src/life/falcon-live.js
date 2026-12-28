@@ -78,7 +78,7 @@ const knee = (x, L) => { const a = L * .7, m = Math.abs(x); return m < a ? x : M
 export function buildLive(shot) {
   const S_ = new Springs(), x = S_.x, xv = S_.v, T = S_.T, A = new Float64Array(P.n), B = new Float64Array(P.n), C = new Float64Array(P.n), D = new Float64Array(P.n); const i0 = new Float64Array(NI), i1 = new Float64Array(NI), s = new Float64Array(NI);
   const q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), qc = new THREE.Quaternion(), look = new THREE.Quaternion(), lookT = new THREE.Quaternion(), pos = new THREE.Vector3(), va = new THREE.Vector3(), X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
-  const w = { o: 0, fl: 0, flex: 0, draw: 0, tip: 0, b1: 0, b2: 0, b3: 0, s1: 0, s3: 0, t1: 0, t2: 0, t3: 0 }, rel = new Float64Array(3), relP = new Float64Array(3), body = new THREE.Quaternion(), foot = new THREE.Vector3(), beat = { phase: 0, amp: 0, down: 0 };
+  const w = { o: 0, fl: 0, flex: 0, draw: 0, tip: 0, b1: 0, b2: 0, b3: 0, s1: 0, s3: 0, t1: 0, t2: 0, t3: 0 }, rel = new Float64Array(3), relP = new Float64Array(3), body = new THREE.Quaternion(), foot = new THREE.Vector3(), beat = { phase: 0, amp: 0, down: 0 }, hub = new THREE.Vector3(), hA = new THREE.Vector3(), hB = new THREE.Vector3();
   let tA = 0, tB = 0, now = 0, psi = 0, sat = 0, airT = 9, fade = 0, fade0 = 0, shotT = 0, has = false, fresh = false; const dp = new THREE.Vector3(), slip = new THREE.Vector3(), slipV = new THREE.Vector3(), pPrev = new THREE.Vector3();
 
   function read(S, i) { const v = S.v ?? S.vel?.length() ?? 18; i[IN.v] = v; i[IN.tuck] = clamp(S.tuck || 0); i[IN.flare] = clamp(S.flare || 0); i[IN.flap] = clamp(S.flap || 0); i[IN.turn] = clamp(S.turn || 0, -1, 1); i[IN.sb] = Math.sin(S.bank || 0); i[IN.cb] = Math.cos(S.bank || 0); i[IN.pull] = clamp(S.pull ?? 1, -2, 9); i[IN.stun] = clamp(S.stun || 0); i[IN.alt] = S.alt ?? 99; i[IN.perch] = clamp(S.perch || 0); i[IN.y] = S.p.y; }
@@ -133,7 +133,8 @@ export function buildLive(shot) {
     const EI = [I.ex, I.ey, I.ez]; for (let i = 0; i < 3; i++) { const j = rel[i] - relP[i]; if (h > 0 && Math.abs(j) > .35 + 14 * h) { x[EI[i]] -= j; } relP[i] = rel[i]; } if (h < 0) x[I.ex] = x[I.ey] = x[I.ez] = 0;
     qc.copy(body).multiply(expQ(rel[0] + x[I.ex], rel[1] + x[I.ey], rel[2] + x[I.ez], qb)); putQ(f, P.head, qc); near4(f, P.head, B, P.head); f[P.neck] = x[I.neck];
     // the neck gives way to the bobbing body, and stretches up when sitting; a falcon also pumps its head to judge distance
-    const nb = pr > .5 ? Math.max(0, N(.27, 39) - .25) * 2.2 * Math.sin(t * 9) : 0; va.set(-sway * .9, -(bob + br) * .95 - pitchHead(pitch, pr), -surge * .9); f[P.off] = va.x; f[P.off + 1] = va.y + pr * (.9 + nb * .6); f[P.off + 2] = va.z + pr * (1.1 - nb * .25);
+    const nb = pr > .5 ? Math.max(0, N(.27, 39) - .25) * 2.2 * Math.sin(t * 9) : 0; va.set(-sway * .9, -(bob + br) * .95 - pitchHead(pitch, pr), -surge * .9); f[P.off] = va.x; f[P.off + 1] = va.y + pr * (1.5 + nb * .6); f[P.off + 2] = va.z + pr * (1.5 - nb * .25);
+    if (pr > .01) { place(qb, hA); expQ(rel[0] + x[I.ex], 0, 0, qb); place(qb, hB).sub(hA).multiplyScalar(.75 * Math.min(pr, 1)); f[P.off] += hB.x; f[P.off + 1] += hB.y; f[P.off + 2] += hB.z; } // looking round, the head turns above the chest and does not swing out sideways
     f[P.wind] = Math.max(0, x[I.wind]) + rouse * .55; f[P.tuck] = 1 - smooth(0, .30, o); f[P.o] = o; f[P.v] = v; f[P.t] = t; f[P.roll] = steer; f[P.fluff] = pr + rouse * .5;
     // --- tail works with the beat
     f[P.spread] = Math.max(.02, x[I.spread] + .06 * d(.2) + rouse * .25); f[P.tpitch] = x[I.tpitch] + .085 * d(.15) * lerp(1, 1.6, slow); f[P.ttwist] = x[I.ttwist] + shake * .10; f[P.bend] = x[I.bend] + .25 * d(.5); f[P.droop] = .16 * smooth(.2, 1, f[P.spread]);
@@ -149,6 +150,8 @@ export function buildLive(shot) {
     // --- light: how much the street below and the lit haze reach the bird
     const y = s[IN.y]; f[P.glow] = smooth(260, 90, y); f[P.fill] = 1 + 1.2 * smooth(240, 60, y); f[P.back] = 1;
   }
+  // where the middle of the head ends up for a given turn of the neck (as in the shader: hub in falcon-shade.js)
+  const place = (q, o) => { hub.set(-4 * q.y, .1 + 4 * q.x, -8.4); return o.set(0, .9, -13).sub(hub).applyQuaternion(q).add(hub); };
   const pitchHead = (p, pr) => 8.4 * Math.sin(clamp(p, -1, 1)) * (1 - pr) * .35; // the neck sinks between the shoulders as the chest comes up
 
   // ------------------------------------------------ what the game calls
