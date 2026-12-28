@@ -32,7 +32,7 @@ export function startGame({ Q, CAPTURE, canvas, renderer, cam, post, view, cast,
   if (CAPTURE) return g;
 
   // ------------------------------------------------ player
-  let last = performance.now(), dirty = 1, avg = 1 / 60, seen = 0; const run = () => g.mode === 'shot' || g.mode === 'fly'; resize();
+  snd.prepare(); let last = performance.now(), dirty = 1, avg = 1 / 60, seen = 0; const run = () => g.mode === 'shot' || g.mode === 'fly'; resize();
   const go = async () => { hud.open(false); snd.start(); await IN.lock(); if (g.held) { g.mode = g.held; g.held = null; } else g.mode = 'shot'; last = performance.now(); post.reset = true; hud.show(g.mode === 'fly'); }, stop = () => { if (!run()) return; g.held = g.mode; g.mode = 'pause'; hud.open(true, true); dirty = 1; snd.update(0, S, 99, true); };
   hud.$('go').onclick = go; hud.open(true, false); IN.onlock = (on) => { if (!on) stop(); }; document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); }); addEventListener('resize', () => { resize(); dirty = 1; }); addEventListener('keydown', (e) => { if (e.code === 'Escape') stop(); });
   const store = (k, d) => { try { return localStorage.getItem('stoop.' + k) ?? d; } catch { return d; } }, save = (k, v) => { try { localStorage.setItem('stoop.' + k, v); } catch {} }; { const s = hud.$('sens'), v = hud.$('vol'), i = hud.$('inv'); s.value = store('sens', 1); v.value = store('vol', .8); i.checked = store('inv', '0') === '1'; const ap = () => { IN.sens = +s.value; snd.vol = +v.value; IN.invert = i.checked; save('sens', s.value); save('vol', v.value); save('inv', i.checked ? '1' : '0'); }; s.oninput = v.oninput = i.onchange = ap; ap(); }
