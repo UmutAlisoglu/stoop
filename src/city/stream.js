@@ -34,7 +34,7 @@ export class Block { constructor(i, j) { this.i = i; this.j = j; this.x0 = this.
 
 export class CityStream {
   constructor(group) {
-    this.group = group; this.solid = solidMat(); this.glass = glassMat(); this.facade = facadeMat(); this.core = coreMat(); this.blocks = new Map(); this.kinds = new Map(); this.tops = new Map(); this.nReady = 0; this.tiers = []; this.max = 240; this.R = 240; this.RG = 390; this.force = -1; /* set by tests: fixed range */ this.budget = .95e6; this.stat = { bays: 0, near: 0, trim: 0, blocks: 0, ms: 0, max: 0 };
+    this.group = group; this.solid = solidMat(); this.glass = glassMat(); this.facade = facadeMat(); this.core = coreMat(); this.blocks = new Map(); this.kinds = new Map(); this.tops = new Map(); this.nReady = 0; this.tiers = []; this.max = 240; this.R = 240; this.RG = 390; this.force = -1; /* set by tests: fixed range */ this.budget = .64e6; this.stat = { bays: 0, near: 0, trim: 0, blocks: 0, ms: 0, max: 0 };
     this.kit = kitModules(); this.pools = this.kit.map((k) => { const p = new Pool('bay-' + k.name, k.pg ? [k.geo, k.pg] : [k.geo], [this.solid, this.glass], 512); p.meshes.forEach((m, i) => { m.renderOrder = i ? .5 : -1; group.add(m); }); return p; });
     this.free = []; this.near = []; this.nearN = 0; this.at = new THREE.Vector3(1e9, 0, 0); this.dir = new THREE.Vector3(); this.far = new THREE.Vector3(1e9, 0, 0); this.fdir = new THREE.Vector3(); this.list = new THREE.Vector3(1e9, 0, 0); this.casters = []; this.vis = []; this.want = []; KU.uKit.value.set(0, 0, 420, 0);
   }
