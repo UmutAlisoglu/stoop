@@ -7,7 +7,7 @@ import { COL, BLOCK } from '../city/layout.js';
 // highest roof in the cell and the highest roof in its block of 4 x 4 cells. Cells follow the street pitch: a street's centre line is
 // always a cell edge. A ray walks from cell to cell and leaps over whole blocks that it passes above.
 const CX = COL / 4, CZ = BLOCK / 4, W = 2048, RIM = .25 /* a box is also listed in cells it only touches, for tests that grow it a little */, EMPTY = { style: 1, seed: 0 };
-export const G = { uBoxT: { value: null }, uGridT: { value: null }, uGrid: { value: new THREE.Vector4(0, 0, 1, 1) }, uGridTop: { value: 0 } };
+export const G = { uBoxT: { value: null }, uGridT: { value: null }, uGrid: { value: new THREE.Vector4(0, 0, 1, 1) }, uGridTop: { value: 0 }, uGridN: { value: 72 } };
 
 const tex = (data, w, h, format, type, internal) => { const t = new THREE.DataTexture(data, w, h, format, type); t.internalFormat = internal; t.minFilter = t.magFilter = THREE.NearestFilter; t.unpackAlignment = 4; t.needsUpdate = true; return t; };
 export function buildGrid(list) {
@@ -27,7 +27,7 @@ export function buildGrid(list) {
 buildGrid([{ min: [0, -2, 0], max: [1, -1, 1], ...EMPTY }]);
 
 export const GRID = /* glsl */`
-uniform sampler2D uBoxT,uGridT; uniform vec4 uGrid; uniform float uGridTop;
+uniform sampler2D uBoxT,uGridT; uniform vec4 uGrid; uniform float uGridTop; uniform int uGridN;
 /* building i: BOXA = min corner + style (below .5 is glass), BOXB = max corner + seed. Use these, never the storage behind them. */
 #define BOXA(i) texelFetch(uBoxT,ivec2(((i)&1023)<<1,(i)>>10),0)
 #define BOXB(i) texelFetch(uBoxT,ivec2((((i)&1023)<<1)+1,(i)>>10),0)
@@ -37,7 +37,7 @@ int traceBoxes(vec3 ro,vec3 rd,inout float t){
   vec3 inv=1./(rd+vec3(equal(rd,vec3(0)))*1e-6); ivec2 up=ivec2(greaterThan(rd.xz,vec2(0))),N=ivec2(uGrid.zw),c; vec2 lo2=(uGrid.xy-ro.xz)*inv.xz,hi2=(uGrid.xy+uGrid.zw*CELL-ro.xz)*inv.xz; int id=-1;
   /* rays may start outside the city and enter it */
   float a=max(0.,max(min(lo2.x,hi2.x),min(lo2.y,hi2.y))); if(a>min(max(lo2.x,hi2.x),max(lo2.y,hi2.y)))return -1; c=clamp(ivec2(floor((ro.xz+rd.xz*a-uGrid.xy)/CELL)),ivec2(0),N-1);
-  for(int k=0;k<72;k++){
+  for(int k=0;k<uGridN;k++){
     float ya=ro.y+rd.y*a; if(a>=t||ya<0.||(ya>uGridTop&&rd.y>0.)||any(lessThan(c,ivec2(0)))||any(greaterThanEqual(c,N)))break;
     vec4 g=texelFetch(uGridT,c,0); ivec2 b=(c>>2)<<2; vec2 e=((vec2(b+up*4)*CELL+uGrid.xy)-ro.xz)*inv.xz; float x=min(e.x,e.y); int n=4;
     if(min(ya,ro.y+rd.y*x)<=g.w){ b=c; n=1; e=((vec2(c+up)*CELL+uGrid.xy)-ro.xz)*inv.xz; x=min(e.x,e.y);

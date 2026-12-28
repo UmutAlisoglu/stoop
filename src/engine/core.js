@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { G, GRID, buildGrid } from './grid.js';
 import { SH, SHADOW } from './shadow.js';
+import { VOL, VOLUME } from './volume.js';
 
 // ---------------------------------------------------------------- shared uniforms
 export const MAX_BOX = 96; // how many buildings city.boxes lists; the shaders see all of them (grid.js)
@@ -11,7 +12,7 @@ export const U = {
   uSunDir: { value: new THREE.Vector3(0, 0.07, -1) }, uSunCol: { value: new THREE.Color(10, 4.4, 0.8) },
   uSky: { value: null },
   ...SH,
-  uVol: { value: null }, uVolMin: { value: new THREE.Vector3() }, uVolSize: { value: new THREE.Vector3(1, 1, 1) }, uVolOn: { value: 0 },
+  ...VOL,
   uBoxN: { value: 0 }, ...G,
   uTexA: { value: null }, uTexB: { value: null },
   uRes: { value: new THREE.Vector2(1, 1) },
@@ -49,27 +50,17 @@ float pulse(float x,float a,float b,float w){w=max(w,1e-4);return clamp((pulseI(
 
 // Sky lookup, sun visibility, irradiance volume, traced reflections, GGX. Needs COMMON.
 export const LIGHT = /* glsl */`
-uniform vec3 uCam,uSunDir,uSunCol,uVolMin,uVolSize,uFalcon; uniform float uVolOn,uTime,uFrame;
+uniform vec3 uCam,uSunDir,uSunCol,uFalcon; uniform float uTime,uFrame;
 uniform sampler2D uSky;
-uniform sampler3D uVol;
 ${GRID}vec3 sky(vec3 d,float lod){vec2 uv=vec2(atan(d.x,-d.z)/(2.*PI)+.5,acos(clamp(d.y,-1.,1.))/PI);return textureLod(uSky,uv,lod).rgb;}
 ${SHADOW}
-// ambient cube irradiance volume, alpha = validity
-vec4 volFetch(vec3 q,float f){return textureLod(uVol,vec3(q.xy,(clamp(q.z,.5/${'96.'},1.-.5/${'96.'})+f)/6.),0.);}
-vec3 volIrr(vec3 p,vec3 n){
-  vec3 q=(p-uVolMin)/uVolSize; vec3 e=max(abs(q-.5)-.5,0.)*uVolSize; float outd=length(e); q=clamp(q,.0,1.);
-  vec3 n2=n*n; ivec3 ng=ivec3(lessThan(n,vec3(0)));
-  vec4 a=volFetch(q,float(ng.x))*n2.x+volFetch(q,float(2+ng.y))*n2.y+volFetch(q,float(4+ng.z))*n2.z;
-  vec3 v=a.rgb/max(a.a,.02)*1.55; v=mix(v,lum(v)*vec3(.70,1.,1.46),.34);
-  // outside the baked region: open-sky estimate with a height based canyon falloff
-  vec3 skyI=sky(normalize(n*.8+vec3(0,.55,0)),7.)*PI*mix(.18,1.,smoothstep(0.,260.,p.y))*(.5+.5*n.y*.6+.2);
-  return mix(v,skyI,smoothstep(0.,40.,outd));}
-vec3 ambient(vec3 p,vec3 n){return uVolOn>.5?volIrr(p+n*1.6,n):sky(normalize(n+vec3(0,.4,0)),7.)*PI*.5;}
+// light from everywhere except the sun
+${VOLUME}vec3 ambient(vec3 p,vec3 n){return volIrr(p+n*1.6,n);}
+vec3 ambient1(vec3 p,vec3 n){return volIrr1(p+n*1.6,n);}
 // --- traced city reflections against the building massing
 // style<.5: glass tower, else masonry
-vec3 proxyShade(vec3 p,vec3 n,vec3 rd,float style,float seed,float fw,bool useVol,vec3 second){
-  vec3 irr=useVol?ambient(p,n):sky(normalize(n+vec3(0,.5,0)),7.)*1.4*smoothstep(-40.,300.,p.y);
-  float sv=sunVis1(p+n*.6); vec3 sunE=uSunCol*max(dot(n,uSunDir),0.)*sv;
+vec3 proxyShade(vec3 p,vec3 n,vec3 rd,float style,float seed,float fw,vec3 irr,float sv,vec3 second){
+  vec3 sunE=uSunCol*max(dot(n,uSunDir),0.)*sv;
   if(n.y>.5){return vec3(.09,.085,.08)*(irr+sunE)/PI;}
   vec2 q=abs(n.x)>.5?p.zy:p.xy; vec2 per=style<.5?vec2(1.5,3.9):vec2(3.2,3.7);
   float gx=style<.5?pulse(q.x/per.x,.05,.95,fw/per.x):pulse(q.x/per.x,.22,.78,fw/per.x);
@@ -83,22 +74,24 @@ vec3 proxyShade(vec3 p,vec3 n,vec3 rd,float style,float seed,float fw,bool useVo
 float hgS(float mu){const float g=.80;return (1.-g*g)/(4.*PI*pow(1.+g*g-2.*g*mu,1.5));}
 // sun-lit haze picked up along a reflected ray
 vec3 rayHaze(vec3 p,vec3 rd,float t){float L=min(t,420.); return uSunCol*vec3(1.,.80,.58)*hgS(dot(rd,uSunDir))*(1.-exp(-L*.0011))*(.5*sunVis1(p+rd*L*.35)+.5*sunVis1(p+rd*L*.8));}
-vec3 groundRefl(vec3 hp){vec3 irr=uVolOn>.5?ambient(hp+vec3(0,1.,0),vec3(0,1,0)):vec3(.3); return vec3(.05)*(irr+uSunCol*uSunDir.y*sunVis1(hp+vec3(0,.5,0)))/PI*1.6+vec3(.05,.022,.008)*step(abs(hp.x),14.);}
+vec3 groundRefl(vec3 p,vec3 irr,float sv){return vec3(.05)*(irr+uSunCol*uSunDir.y*sv)/PI*1.6+vec3(.05,.022,.008)*roadGlow(p.xz);}
+/* The compiler copies every function call into the shader, so walls and ground share one call of each expensive function per bounce. */
 vec3 traceRefl(vec3 p,vec3 n,vec3 rd,float rough,float px,out float hitT){
   float t=1e5; int id=traceBoxes(p+n*.05,rd,t); hitT=t;
-  float tg=rd.y<-1e-4?-p.y/rd.y:1e6;
-  vec3 c;
-  if(id>=0&&t<tg){vec3 hp=p+rd*t;vec3 hn=boxNormal(hp,id); float st=BOXA(id).w; vec3 rr=reflect(rd,hn),sec; 
+  float tg=rd.y<-1e-4?-p.y/rd.y:1e6; bool wall=id>=0&&t<tg; if(!wall){ t=tg; if(tg<1e5)hitT=tg; else return sky(rd,max(rough*8.,0.)); }
+  vec3 hp=p+rd*t,hn=wall?boxNormal(hp,id):vec3(0,1,0),irr=ambient1(hp,hn),c; float sv=sunVis1(hp+hn*.6);
+  if(!wall)c=groundRefl(hp,irr,sv);
+  else{ float st=BOXA(id).w; vec3 rr=reflect(rd,hn),sec;
     if(st<.5){ vec2 q=(abs(hn.x)>.5?hp.zy:hp.xy)/vec2(1.5,3.9); vec2 w=h22(floor(q)+BOXB(id).w*31.)-.5+(fract(q)-.5)*1.2; rr=normalize(rr+(abs(hn.x)>.5?vec3(0,w.y,w.x):vec3(w.x,w.y,0))*.018);
-      float t2=1e5; int i2=traceBoxes(hp+hn*.08,rr,t2); float g2=rr.y<-1e-4?-hp.y/rr.y:1e6;
-      if(i2>=0&&t2<g2){vec3 h2=hp+rr*t2,n2=boxNormal(h2,i2); vec3 a2=BOXA(i2).w<.5?vec3(.10,.115,.13):vec3(.36,.31,.25); sec=a2*(uVolOn>.5?ambient(h2,n2):vec3(.4))/PI+vec3(1.,.62,.32)*.035+(BOXA(i2).w<.5?(.16+.62*smoothstep(-.1,.9,-rr.z))*sky(normalize(vec3(-rr.x*.3,abs(rr.y)*.35+.05,rr.z)),4.)*smoothstep(-10.,190.,h2.y):vec3(0));}
-      else if(g2<1e5)sec=groundRefl(hp+rr*g2); else sec=sky(rr,3.); sec+=rayHaze(hp,rr,min(t2,g2)); }
+      float t2=1e5; int i2=traceBoxes(hp+hn*.08,rr,t2); float g2=rr.y<-1e-4?-hp.y/rr.y:1e6; bool w2=i2>=0&&t2<g2; t2=min(t2,g2);
+      if(t2<1e5){ vec3 h2=hp+rr*t2,n2=w2?boxNormal(h2,i2):vec3(0,1,0),ir2=ambient1(h2,n2);
+        if(w2){ bool gl=BOXA(i2).w<.5; sec=(gl?vec3(.10,.115,.13):vec3(.36,.31,.25))*ir2/PI+vec3(1.,.62,.32)*.035; if(gl)sec+=(.16+.62*smoothstep(-.1,.9,-rr.z))*sky(normalize(vec3(-rr.x*.3,abs(rr.y)*.35+.05,rr.z)),4.)*smoothstep(-10.,190.,h2.y); }
+        else sec=groundRefl(h2,ir2,sunVis1(h2+vec3(0,.5,0))); }
+      else sec=sky(rr,3.); sec+=rayHaze(hp,rr,t2); }
     else sec=sky(normalize(vec3(rr.x,abs(rr.y)+.02,rr.z)),4.)*mix(.3,1.,smoothstep(20.,260.,hp.y+rr.y*120.));
-    c=proxyShade(hp,hn,rd,st,BOXB(id).w,max(t*(px+rough*rough*1.5),.02),uVolOn>.5,sec);
-    vec3 fogc=sky(normalize(vec3(rd.x,.04,rd.z)),5.); c=mix(c,fogc,1.-exp(-t*.00045)); c+=rayHaze(p,rd,t);}
-  else if(tg<1e5){hitT=tg; c=groundRefl(p+rd*tg)+rayHaze(p,rd,tg);}
-  else c=sky(rd,max(rough*8.,0.));
-  return c;}
+    c=proxyShade(hp,hn,rd,st,BOXB(id).w,max(t*(px+rough*rough*1.5),.02),irr,sv,sec);
+    c=mix(c,sky(normalize(vec3(rd.x,.04,rd.z)),5.),1.-exp(-t*.00045)); }
+  return c+rayHaze(p,rd,t);}
 float D_GGX(float nh,float a){float a2=a*a,d=nh*nh*(a2-1.)+1.;return a2/(PI*d*d+1e-9);}
 float V_SG(float nl,float nv,float a){float a2=a*a;return .5/(nl*sqrt(nv*nv*(1.-a2)+a2)+nv*sqrt(nl*nl*(1.-a2)+a2)+1e-5);}
 vec3 F_S(vec3 f0,float u){return f0+(1.-f0)*pow(1.-u,5.);}

@@ -11,10 +11,10 @@ const LEVELS = [
   { w: 1400, h: 1120, nu: 8, nv: 4, ax: .5, ay: 0, aw: .5, ah: .5, bias: 1.2, off: .45, pen: .30, look: 1.7 },
   { w: 5760, h: 1120, nu: 8, nv: 2, ax: .5, ay: .5, aw: .5, ah: .5, u0: -2880, bias: 3, off: 1.1, pen: 1.0, look: 2.2 }];
 const NEAR = 5200, RANGE = 6000, DROP = 340 /* lifts v so that the far end of the city starts above 0 */, v4 = () => LEVELS.map(() => new THREE.Vector4());
-export const SH = { uShadowMap: { value: null }, uShadowMat: { value: new THREE.Matrix4() }, uShK: { value: v4() }, uShA: { value: v4() }, uShW: { value: v4() }, uShB: { value: v4() } };
+export const SH = { uShadowMap: { value: null }, uShadowMat: { value: new THREE.Matrix4() }, uShK: { value: v4() }, uShA: { value: v4() }, uShW: { value: v4() }, uShB: { value: v4() }, uShN: { value: new THREE.Vector2(6, 10) } };
 
 export const SHADOW = /* glsl */`
-uniform sampler2D uShadowMap; uniform mat4 uShadowMat; uniform vec4 uShK[3],uShA[3],uShW[3],uShB[3];
+uniform sampler2D uShadowMap; uniform mat4 uShadowMat; uniform vec4 uShK[3],uShA[3],uShW[3],uShB[3]; uniform ivec2 uShN;
 /* position on the wall in metres and depth 0..1; then: level of the finest map that covers it, m metres inside its edge */
 vec3 shPos(vec3 p){return (uShadowMat*vec4(p,1.)).xyz;}
 int shLevel(vec2 q,vec2 m){ vec4 a=uShW[0]; if(q.x>a.x+m.x&&q.y>a.y+m.x&&q.x<a.z-m.x&&q.y<a.w-m.x)return 0; a=uShW[1]; if(q.x>a.x+m.y&&q.x<a.z-m.y)return 1; return 2; }
@@ -23,13 +23,13 @@ float sunVis1(vec3 p){ vec3 s=shPos(p); int l=shLevel(s.xy,vec2(.5,2.)); return 
 float sunVis(vec3 p,vec3 n,float rnd){
   vec3 s=shPos(p); int l=shLevel(s.xy,vec2(3.,6.)+rnd*vec2(22.,60.)); vec4 B=uShB[l]; s=shPos(p+n*B.y);
   float a=rnd*6.2831; float blk=0.,nb=0.;
-  for(int i=0;i<6;i++){float r=sqrt((float(i)+.5)/6.);float t=a+float(i)*2.39996;vec2 o=vec2(cos(t),sin(t))*r*B.w;
+  for(int i=0;i<uShN.x;i++){float r=sqrt((float(i)+.5)/float(uShN.x));float t=a+float(i)*2.39996;vec2 o=vec2(cos(t),sin(t))*r*B.w;
     float d=shTap(s.xy+o,l); if(d<s.z-B.x){blk+=d;nb+=1.;}}
   if(nb<.5)return 1.;
   float pen=clamp((s.z-blk/nb)*${RANGE}.*.0075,B.z,2.2);
   float v=0.;
-  for(int i=0;i<10;i++){float r=sqrt((float(i)+.5)/10.);float t=a+float(i)*2.39996;vec2 o=vec2(cos(t),sin(t))*r*pen;v+=step(s.z-B.x,shTap(s.xy+o,l));}
-  return v/10.;}
+  for(int i=0;i<uShN.y;i++){float r=sqrt((float(i)+.5)/float(uShN.y));float t=a+float(i)*2.39996;vec2 o=vec2(cos(t),sin(t))*r*pen;v+=step(s.z-B.x,shTap(s.xy+o,l));}
+  return v/float(uShN.y);}
 /* for thin things: 16 texels, bilinearly weighted, so lit edges never break into texel-sized squares */
 float sunSoft(vec3 p){ vec3 s=shPos(p); int l=shLevel(s.xy,vec2(1.,3.)); vec2 c=vec2(textureSize(uShadowMap,0))*uShA[l].zw,q=s.xy*uShK[l].xy*c-.5,b=floor(q),f=q-b; float z=s.z-uShB[l].x,v=0.; for(int y=-1;y<3;y++)for(int x=-1;x<3;x++){ float w=(x==-1?1.-f.x:x==2?f.x:1.)*(y==-1?1.-f.y:y==2?f.y:1.); v+=w*step(z,shTap((b+vec2(x,y)+.5)/(uShK[l].xy*c),l)); } return v/9.; }
 `;
