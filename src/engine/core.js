@@ -66,7 +66,7 @@ vec3 ambient1(vec3 p,vec3 n){return volIrr1(p+n*1.6,n);}
    windows packed into the number (lookOf below). w: size of the pixel on that wall, along and up. second: what its own windows mirror */
 vec3 proxyShade(vec3 p,vec3 n,vec3 rd,float style,float seed,vec2 w,vec3 irr,float sv,vec3 second){
   vec3 sunE=uSunCol*max(dot(n,uSunDir),0.)*sv;
-  if(n.y>.5){return vec3(.09,.085,.08)*(irr+sunE)/PI;}
+  if(n.y>.5){return vec3(.20,.19,.18)*(irr+sunE)/PI;}
   bool gl=style<.5; uint k=uint(abs(style)+.5); vec3 col=vec3(k&63u,k>>6&63u,k>>12&63u)/63.; col*=col; uint ty=k>>18;
   /* bay, storey, left and right edge of the window, its bottom and top */
   vec2 per=gl?vec2(1.5,3.9):ty==1u?vec2(1.6,3.6):ty==2u?vec2(3.2,3.8):vec2(2.9,3.3); vec4 e=gl?vec4(.03,.97,.27,.99):ty==1u?vec4(.02,.98,.40,.95):ty==2u?vec4(.24,.76,.28,.86):ty==3u?vec4(0):vec4(.29,.71,.28,.82); /* 3: a wall without windows */
@@ -80,7 +80,8 @@ vec3 proxyShade(vec3 p,vec3 n,vec3 rd,float style,float seed,vec2 w,vec3 irr,flo
 float hgS(float mu){const float g=.80;return (1.-g*g)/(4.*PI*pow(1.+g*g-2.*g*mu,1.5));}
 // sun-lit haze picked up along a reflected ray
 vec3 rayHaze(vec3 p,vec3 rd,float t){float L=min(t,420.); return uSunCol*vec3(1.,.80,.58)*hgS(dot(rd,uSunDir))*(1.-exp(-L*.0011))*(.5*sunVis1(p+rd*L*.35)+.5*sunVis1(p+rd*L*.8));}
-vec3 groundRefl(vec3 p,vec3 irr,float sv){return vec3(.05)*(irr+uSunCol*uSunDir.y*sv)/PI*1.6+vec3(.05,.022,.008)*roadGlow(p.xz);}
+/* asphalt, pale pavements, roofs of cars: seen from a tower the street is no black gap */
+vec3 groundRefl(vec3 p,vec3 irr,float sv){return vec3(.150,.145,.140)*(irr+uSunCol*uSunDir.y*sv)/PI+vec3(.012,.008,.004)+vec3(.05,.022,.008)*roadGlow(p.xz);}
 /* The compiler copies every function call into the shader, so walls and ground share one call of each expensive function per bounce. */
 uniform int uBounces;
 #ifdef NOTRACE
@@ -102,7 +103,8 @@ vec3 traceRefl(vec3 p,vec3 n,vec3 rd,float rough,float px,out float hitT){
     else sec=sky(normalize(vec3(rr.x,abs(rr.y)+.02,rr.z)),4.)*mix(.3,1.,smoothstep(20.,260.,hp.y+rr.y*120.));
     /* size of this pixel on the wall in the mirror: it grows over the whole way from the eye, and at a slant */ vec2 fw=(distance(p,uCam)*px+t*(px+rough*rough*1.5)+.01)*(1.+abs(vec2(abs(hn.x)>.5?rd.z:rd.x,rd.y))/max(abs(dot(hn,rd)),.04));
     c=proxyShade(hp,hn,rd,st,BOXB(id).w,fw,irr,sv,sec);
-    c=mix(c,sky(normalize(vec3(rd.x,.04,rd.z)),5.),1.-exp(-t*.00045)); }
+  }
+  c=mix(c,sky(normalize(vec3(rd.x,.04,rd.z)),5.),1.-exp(-t*.0005)); /* haze over the whole way, streets as well as walls */
   return c+rayHaze(p,rd,t);}
 #endif
 float D_GGX(float nh,float a){float a2=a*a,d=nh*nh*(a2-1.)+1.;return a2/(PI*d*d+1e-9);}
