@@ -111,7 +111,7 @@ in vec3 aP2,aN2,aCol; in vec2 aM; uniform mat4 uFootR,uFootL,uFootRP,uFootLP; un
 #ifndef SHADOW
 out vec3 vP,vN,vC,vL; flat out float vM;
 #endif
-vec3 place(float curl,mat4 fr,mat4 fl,vec4 hq,float tp,float nk,vec3 ho,out vec3 n){ vec3 p; if(aM.y>.5){ mat4 f=aM.y<1.5?fr:fl; p=(f*vec4(mix(aP2,position,curl),1.)).xyz; n=mat3(f)*normalize(mix(aN2,normal,curl)); } else { p=position; p.xy*=1.-uTuck*.045*smoothstep(-8.,-5.5,p.z)*smoothstep(9.,6.,p.z)*step(.5,aM.x+1.); if(aM.x<.5)p-=normal*uBack*1.5*smoothstep(-13.,-10.8,p.z)*smoothstep(-1.5,-5.,p.z)*min(length(hq.xyz)*1.8,1.); /* the skin draws in where the turned neck folds, or it would come out through the feathers */ p=loose(p,nk); vec4 q=headQ(hq,p.z<-13.?-13.:p.z); vec3 J=hub(hq); p=J+qrot(q,p-J)+reach(p.z,nk,ho); n=qrot(q,normal); rump(tp,p,n); } return p*.01; }
+vec3 place(float curl,mat4 fr,mat4 fl,vec4 hq,float tp,float nk,vec3 ho,out vec3 n){ vec3 p; if(aM.y>.5){ mat4 f=aM.y<1.5?fr:fl; p=(f*vec4(mix(aP2,position,curl),1.)).xyz; n=mat3(f)*normalize(mix(aN2,normal,curl)); } else { p=position; p.xy*=1.-uTuck*.045*smoothstep(-8.,-5.5,p.z)*smoothstep(9.,6.,p.z)*step(.5,aM.x+1.); if(aM.x<.5)p.xy=mix(p.xy,vec2(0.,.3),uBack*.80*smoothstep(-13.6,-11.6,p.z)*smoothstep(1.5,-4.5,p.z)*smoothstep(.04,.45,length(hq.xyz))); /* the skin shrinks to a thin core where the turned neck folds, or it would come out through the feathers */ p=loose(p,nk); vec4 q=headQ(hq,p.z<-13.?-13.:p.z); vec3 J=hub(hq); p=J+qrot(q,p-J)+reach(p.z,nk,ho); n=qrot(q,normal); rump(tp,p,n); } return p*.01; }
 void main(){ vec3 n; vec3 p=place(aM.y<1.5?uCurl.x:uCurl.z,uFootR,uFootL,uHead,uTailP.x,uNeck.x,uOff,n); vec4 w=uBody*vec4(p,1.);
   #ifdef SHADOW
   gl_Position=uSunVP*w;
