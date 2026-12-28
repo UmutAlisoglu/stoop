@@ -36,7 +36,7 @@ void main(){
     if(blank){ // party wall: common brick, bricked-up openings, old flue lines, sometimes a painted advert
       sampleSurfG(layer,uvm,ux,uy,alb,h,nxy,rough,ao); alb*=tint.rgb; vec2 cell=vec2(3.7,3.3),id=floor(vec2(u,y)/cell),f=fract(vec2(u,y)/cell)*cell; float r=h12(id+floor(vI.x*991.)); if(r<.10){ vec2 o=abs(f-vec2(1.7,1.75))-vec2(.55,.85); float in_=step(max(o.x,o.y),0.),ed=smoothstep(.07,.0,abs(max(o.x,o.y))); alb*=mix(1.,.72+.5*fract(r*77.),in_)*(1.-.35*ed); }
       alb*=.80+.34*vn2(vec2(u*.21,y*.13)+vI.x*31.); float a=fract(st)*64.; if(a>.5){ float id2=floor(a+.5)-1.; vec2 sz=min(vec2(width*.82,y+1e3),vec2(13.)); float hgt=sz.x*1.12,top=vB.y-vA.y-2.4; vec2 p=vec2((u-width*.5)/sz.x+.5,(y-top+hgt)/hgt); if(all(greaterThan(p,vec2(0.)))&&all(lessThan(p,vec2(1.)))){ vec2 t=(vec2(mod(id2,4.),1.-floor(id2/4.))+p)/vec2(4.,2.),k=vec2(.25,.5)/vec2(sz.x,hgt); vec4 s=textureGrad(uAds,t,gx*k,gy*k); float wear=smoothstep(.25,.75,h*.6+.5*vn2(vec2(u,y)*1.3)+.25*vn2(vec2(u,y)*.23+7.)); alb=mix(alb,s.rgb*s.rgb*(.55+.45*ao),s.a*mix(.55,.93,wear)); rough=mix(rough,.7,s.a); } }
-      weather(uvm,vP.y,vI.x,alb,rough); n=normalize(N*sqrt(max(.05,1.-dot(nxy,nxy)))+T*sg.x*nxy.x+vec3(0.,nxy.y,0.));
+      weather(uvm,vP.y,vI.x,layer==9.?1.:0.,alb,rough); n=normalize(N*sqrt(max(.05,1.-dot(nxy,nxy)))+T*sg.x*nxy.x+vec3(0.,nxy.y,0.));
     } else {
       st=floor(st+.01); int si=int(st); vec4 K0=info(0,si),K1=info(1,si),K2=info(2,si); float W=K0.x,H=K0.y;
       /* the same rows and columns as the real bays: segments of 24 storeys, the last one takes the rest */
@@ -59,7 +59,7 @@ void main(){
       /* ------------------------------------------------ wall */
       vec2 bfl=floor(p/WH),mp=p-bfl*WH; float bay=bfl.x+(X?0.:N.z>0.?40.:80.),fl=bfl.y+f0;
       if(g<.995){ vec2 uw=hn.y!=0.?P.xz:vec2(abs(hn.x)>.5?P.z:P.x,P.y); uw.x+=sv0; vec3 s; float r2,ao2; sampleSurfG(layer,uw,ux,uy,s,h,nxy,r2,ao2); vec3 a=A.rgb*inv; a=2.*a*a; float pm=sat(C.r*inv),ac=sat(C.a*inv);
-        alb=a*mix(vec3(1.),s*tint.rgb/.35,pm); if(ac>.01)alb*=mix(vec3(1.),accent(vec2(bay,vI.x))/.35,ac); metal=sat(C.g*inv); rough=mix(B.z,r2*B.z*2.,pm); ao=mix(1.,ao2,pm)*B.w*(1.-.45*sideShare); if(abs(hn.y)<.5)weather(uw,P.y,vI.x,alb,rough);
+        alb=a*mix(vec3(1.),s*tint.rgb/.35,pm); if(ac>.01)alb*=mix(vec3(1.),accent(vec2(bay,vI.x))/.35,ac); metal=sat(C.g*inv); rough=mix(B.z,r2*B.z*2.,pm); ao=mix(1.,ao2,pm)*B.w*(1.-.45*sideShare); if(abs(hn.y)<.5)weather(uw,P.y,vI.x,layer==9.?1.:metal,alb,rough);
         vec2 bn=(B.xy*2.-1.)*(side?0.:1.); vec3 m=side?hn:normalize(T*bn.x+vec3(0.,bn.y,0.)+N*sqrt(max(.03,1.-dot(bn,bn)))); vec3 Tm=abs(m.y)>.9?vec3(1.,0.,0.):vec3(abs(m.x)>.7?0.:1.,0.,abs(m.x)>.7?1.:0.),Bm=abs(m.y)>.9?vec3(0.,0.,1.):vec3(0.,1.,0.); n=normalize(m*sqrt(max(.05,1.-dot(nxy,nxy)))+(Tm*nxy.x+Bm*nxy.y)*pm); hn=side?hn:m;
         if(side&&abs(hn.y)<.5)gSun=sat((z-K2.y+.012+K2.z*max(dot(uSunDir,N),0.)/max(abs(dot(uSunDir,T)),.02))/.02); }
       /* ------------------------------------------------ window */

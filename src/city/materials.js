@@ -44,8 +44,8 @@ void main(){
 export const WEATHER = /* glsl */`
 /* light that skims along a wall only reaches the tips of its texture: a bumpy surface cannot catch much more sun than the flat one would */
 float graze(vec3 ng,vec3 n){ return sat((max(dot(ng,uSunDir),0.)*5.+.002)/max(dot(n,uSunDir),1e-3)); }
-void weather(vec2 uvm,float py,float seed,inout vec3 alb,inout float r){ float s=vn2(vec2(uvm.x*1.7,py*.035))*.55+vn2(vec2(uvm.x*6.3,py*.12+3.))*.45; float st=smoothstep(.48,.82,s);
-    float drift=vn2(uvm*vec2(.09,.05)+seed*13.); alb*=mix(1.,.52,st*.75)*mix(.80,1.14,drift); r*=mix(1.,.62,st*.8);
+void weather(vec2 uvm,float py,float seed,float metal,inout vec3 alb,inout float r){ float s=vn2(vec2(uvm.x*1.7,py*.035))*.55+vn2(vec2(uvm.x*6.3,py*.12+3.))*.45; float st=smoothstep(.48,.82,s);
+    float drift=vn2(uvm*vec2(.09,.05)+seed*13.); st*=1.-.75*sat(metal*2.); /* sheet metal is washed by every rain, stone soaks it up */ alb*=mix(1.,.52,st*.75)*mix(.80,1.14,drift); r*=mix(1.,.62,st*.8);
     alb*=mix(vec3(1),vec3(.93,.96,1.02),st); }
 void roofTop(vec3 P,float layer,inout vec3 alb,inout float r,inout vec2 nxy,inout float ao){ vec2 q=P.xz; float wf=fbm2(q*.13+P.y*1.3)+.05*(vn2(q*1.9)-.5); float w=smoothstep(.585,.605,wf),silt=smoothstep(.545,.583,wf)*(1.-w)*(.5+.5*vn2(q*5.)); float damp=smoothstep(.44,.66,fbm2(q*.11+P.y*.7+5.));
       // roofing sheets, patched seams, ponding stains and a walkway of pavers
@@ -62,10 +62,11 @@ vec3 shadeSolid(vec3 p,vec3 ng,vec3 n,vec3 alb,float rough,float metal,float ao,
   vec3 c=dif/PI*(irr*ao+uSunCol*max(nl,0.)*sv+bounce); c+=sunSpec(n,v,f0,rough,nl)*sv;
   float nv=max(dot(n,v),.03); vec3 r=reflect(-v,n); vec3 eb=envBRDF(f0,rough,nv); float so=sat(pow(nv+ao,exp2(-16.*rough-1.))-1.+ao);
   vec3 sp;
-  #ifdef TRACE
-  float ht; if(rough<.42)sp=traceRefl(p,ng,normalize(mix(r,n,rough*rough*.5)),rough,.002,ht);else
-  #endif
   sp=ambient(p,normalize(mix(r,n,rough*rough)))/PI*(1.+.5*(1.-rough));
+  #ifdef TRACE
+  /* smooth surfaces mirror the city; the change comes in gradually, or stains on metal would get hard edges */
+  float ht; if(rough<.42)sp=mix(sp,traceRefl(p,ng,normalize(mix(r,n,rough*rough*.5)),rough,.002,ht),smoothstep(.42,.27,rough));
+  #endif
   fb=sp*eb*so; F=rough<.45?lum(eb)*so:0.; return c+fb;}
 `;
 const SOLID_FS = SURF + WEATHER + SHADE + /* glsl */`
@@ -77,7 +78,7 @@ void main(){
   if(!meshuv)uvm+=floor(vSeed*37.)*vec2(.77,0.);
   vec3 alb;float h,r,ao;vec2 nxy; sampleSurf(layer,uvm,alb,h,nxy,r,ao);
   alb*=vC; r*=vM.z; float metal=vM.y; ao*=vAO;
-  if(an.y<.7)weather(uvm,vP.y,vSeed,alb,r); else if(layer==5.||layer==11.||layer==3.)roofTop(vP,layer,alb,r,nxy,ao);
+  if(an.y<.7)weather(uvm,vP.y,vSeed,metal,alb,r); else if(layer==5.||layer==11.||layer==3.)roofTop(vP,layer,alb,r,nxy,ao);
   vec3 n=bumpN(ng,vP,uvm,nxy);
   float d=distance(vP,uCam); r=clamp(sqrt(r*r+min(.18,d*.0006)*.4),.04,1.);
   vec3 fb;float F; gSun=sat(vSun)*graze(ng,n); vec3 c=shadeSolid(vP,ng,n,alb,r,metal,ao,ign(gl_FragCoord.xy+5.588*uFrame),fb,F);
@@ -98,7 +99,7 @@ export const INTERIOR = /* glsl */`
 vec3 room(vec3 o,vec3 d,vec3 dim,float seed,float litP,out float isLit){
   vec4 h=vec4(h31(seed*117.3),h11(seed*51.7)); isLit=step(h.x,litP);
   d=normalize(d); d=mix(vec3(-1),vec3(1),step(0.,d))*max(abs(d),vec3(2e-4)); vec3 inv=1./d; float tx=((d.x>0.?dim.x:0.)-o.x)*inv.x,ty=((d.y>0.?dim.y:0.)-o.y)*inv.y,tz=(-dim.z-o.z)*inv.z; float t=min(tx,min(ty,tz)); vec3 q=o+d*t;
-  vec3 warm=mix(vec3(1.,.60,.27),vec3(1.,.83,.62),h.y); warm=mix(warm,vec3(.86,.97,1.),step(.86,h.z)); float pw=mix(.55,1.9,h.w*h.w)*isLit;
+  vec3 warm=mix(vec3(1.,.54,.21),vec3(1.,.78,.52),h.y); warm=mix(warm,vec3(.90,.96,1.),step(.90,h.z)); float pw=mix(.62,2.2,h.w*h.w)*isLit;
   vec3 wall=mix(vec3(.62,.57,.5),vec3(.40,.42,.42),step(.6,h.w)); vec3 c; vec2 cl=fract(vec2(q.x/1.8,q.z/2.1)); 
   float panel=step(.22,cl.x)*step(cl.x,.72)*step(.30,cl.y)*step(cl.y,.58);
   float fall=.35+.65*exp(-abs(q.z+dim.z*.5)*.18); 
@@ -164,7 +165,8 @@ void glassBody(vec3 P,vec3 ng,vec3 rd,vec2 uv,vec4 I,vec4 T4,vec4 Pn,vec3 Lp,vec
   else if(Pn.z>4.5)body=vec3(1.,.74,.40)*(.75+.35*uv.y+.4*paneId); /* floodlit from inside: crowns and clocks */
   else {
     float nb=Pn.w; float bay=floor(I.x/nb),W=Dm.x*abs(I.w); float seed=h13(vec3(bay,I.y,floor(I.z*991.)))+.013; vec3 dim=vec3(W*nb,Dm.y*(curtain>.5?3.9:3.6)-.45,4.2+3.*h11(seed*7.)); if(store)dim.y=4.4; if(lobby)dim=vec3(W*nb,Dm.y*4.7,8.5);
-    vec3 o=vec3(Lp.x+mod(I.x,nb)*W,clamp(Lp.y-.15,.02,dim.y-.02),0.); float litP=Pn.z>1.5?.97:.50+.16*sin(I.z*40.); 
+    vec3 o=vec3(Lp.x+mod(I.x,nb)*W,clamp(Lp.y-.15,.02,dim.y-.02),0.); /* who is still at work: offices keep or leave whole storeys, two or three of them together, flats decide one by one */
+    float ten=h12(vec2(floor((I.y+floor(I.z*77.))*(I.z>.5?.5:.34)),I.z*613.)),own=curtain>.5||nb>1.5?1.:.35,litP=Pn.z>1.5?.97:clamp(.36+.12*sin(I.z*40.)+own*(ten*ten*1.25-.42),.05,.93); 
     if(Pn.z>2.5&&Pn.z<3.5){ body=deck(vec3(o.x,Lp.y,0.),normalize(LD),vec3(W*nb,2.72*Dm.y,15.),seed); F=vec3(0); rough=.5; dirt=0.; }
     #ifndef NOSHOP
     else if(store)body=shop(o,normalize(LD+vec3(0,0,-1e-4)),dim,seed,Lp,Pn.xy,uv);
@@ -176,9 +178,9 @@ void glassBody(vec3 P,vec3 ng,vec3 rd,vec2 uv,vec4 I,vec4 T4,vec4 Pn,vec3 Lp,vec
     // roller shades / venetian blinds hang just inside the pane
     float b=h12(I.xy+I.z*13.+floor(Pn.x*7.)); float drop=b<(curtain>.5?.80:.42)?0.:fract(b*13.7)*.85; if(Pn.z>1.5)drop=0.; float yy=1.-uv.y; float sh=smoothstep(drop+.004,drop-.004,yy)*step(.001,drop);
     float slat=mix(1.,.55+.45*pulse(Lp.y/.055,.12,.88,fwy/.055),step(.7,b)); vec3 cloth=mix(vec3(.60,.55,.46),vec3(.34,.36,.37),fract(b*7.))*(curtain>.5?.62:1.); 
-    body=mix(body,cloth*(ambient(P,ng)/PI*.55+vec3(1.,.66,.36)*lit*.34)*slat,sh*.94);
-    if(far>0.&&Pn.z<1.5)body=mix(body,vec3(1.,.72,.45)*litP*(curtain>.5?AVGC:AVGM)+vec3(.02),far);
-    if(Pn.z<2.5||lobby)body*=curtain>.5?mix(vec3(1),T4.rgb*1.25,.75)*.78:vec3(.9);
+    /* daylight has to pass the tinted pane twice before a blind in a dark room shows */ body=mix(body,cloth*(ambient(P,ng)/PI*(curtain>.5?.20:.42)+vec3(1.,.60,.27)*lit*.46)*slat,sh*.94);
+    if(far>0.&&Pn.z<1.5)body=mix(body,vec3(1.,.66,.34)*litP*(curtain>.5?AVGC:AVGM)*1.5+vec3(.008),far);
+    if(Pn.z<2.5||lobby)body*=curtain>.5?mix(vec3(1),T4.rgb*1.2,.34)*.84:vec3(.95);
   }
 }
 `;
