@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { U, clamp, smooth, lerp } from '../engine/core.js';
 import { cameraPose, exposure as shotExposure, falconPose, flare as shotFlare, bodyRoll } from '../shot/timeline.js';
-import { World } from './world.js'; import { Flight, findPerch } from './flight.js'; import { Chase } from './camera.js'; import { Input } from './input.js'; import { Iris } from './exposure.js'; import { Hud } from '../ui/hud.js'; import { Sound } from '../audio/audio.js';
+import { World } from './world.js'; import { Flight, findPerch } from './flight.js'; import { Chase } from './camera.js'; import { Input } from './input.js'; import { Iris, LOCAL } from './exposure.js'; import { Hud } from '../ui/hud.js'; import { Sound } from '../audio/audio.js';
 const HANDOVER = 12.6, LIMIT = { x: 2550, z0: -4700, z1: 520, y: 690 };
 const TIPS = [['steer', 'Move the <kbd>mouse</kbd> to steer', (g) => g.steered > 1.2], ['flap', 'Hold <kbd>W</kbd> to flap and climb', (g) => g.F.S.p.y > 90], ['tuck', 'Hold <kbd>Space</kbd> to fold your wings and dive', (g) => g.F.S.v > 45 && g.F.S.tuck > .8], ['flare', 'Hold <kbd>S</kbd> to brake and turn tightly', (g) => g.F.S.flare > .9], ['roll', 'Tap <kbd>A</kbd> or <kbd>D</kbd> to roll aside', (g) => g.F.rollS !== 0], ['land', 'Brake just above a roof to land on it', (g) => g.F.sitting]];
 
@@ -11,8 +11,9 @@ export function startGame({ Q, CAPTURE, canvas, renderer, cam, post, view, cast,
   const g = { F, C, IN, flock, bird, iris, world, snd, mode: 'title', t: 0, steered: 0, best: 0, caught: 0, tip: 0, blend: 0, script: null, S, take, fly, crash: 0 };
   const pose = () => ({ t: 0, p: new THREE.Vector3(), q: new THREE.Quaternion(), fov: 60 }); let A = pose(), B = pose(); const from = new THREE.PerspectiveCamera(), v3 = new THREE.Vector3(), prevAim = new THREE.Vector3();
   // the camera between two displayed frames: the renderer asks for moments inside the shutter time
+  if (Q.has('loc')) { const [k, m, e] = Q.get('loc').split(',').map(Number); Object.assign(LOCAL, { k, max: m, edge: e }); }
   view.fill = true; view.camera = (t, c) => { if (g.mode === 'title' || g.mode === 'shot') return cameraPose(t, c); const k = B.t > A.t ? Math.min(1.5, Math.max(-.5, (t - A.t) / (B.t - A.t))) : 1; c.position.lerpVectors(A.p, B.p, k); c.quaternion.slerpQuaternions(A.q, B.q, clamp(k)); c.fov = lerp(A.fov, B.fov, k); return c; };
-  view.exposure = (t) => (g.mode === 'title' || g.mode === 'shot' ? shotExposure(t) : iris.v); view.sunOcc = (o) => (world.ray(o, U.uSunDir.value, 6000) === Infinity ? 1 : 0);
+  view.exposure = (t) => { const film = g.mode === 'title' || g.mode === 'shot'; iris.local(film ? 0 : 1 - g.blend); return film ? shotExposure(t) : iris.v; }; view.sunOcc = (o) => (world.ray(o, U.uSunDir.value, 6000) === Infinity ? 1 : 0);
 
   // hand the bird over from the shot at time t, keeping place, speed, wings and bank
   function take(t) { const P = falconPose(t), fl = shotFlare(t); F.launch(P.p, P.F.f, P.speed); S.tuck = 1 - smooth(0, .3, fl); S.flare = 0; S.bank = bodyRoll(t); F.pose(0, 0, 9.81); C.reset(F); cameraPose(t, from); C.dir.set(0, 0, -1).applyQuaternion(from.quaternion); iris.v = iris.want = shotExposure(t); g.t = t; g.blend = 1; g.mode = 'fly'; for (const q of [A, B]) { q.t = t; q.p.copy(from.position); q.q.copy(from.quaternion); q.fov = from.fov; } if (bird) { bird.on = true; bird.reset(S, t); } if (flock) { flock.on = true; flock.reset(world); } }

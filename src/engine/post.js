@@ -84,7 +84,8 @@ const ACC = /* glsl */`uniform sampler2D t; uniform float uW; out vec4 o; void m
 
 // ------------------------------------------------------------------ lens + film
 const FINAL = /* glsl */`
-uniform sampler2D tCol,tBloom,tBloomS; uniform vec2 uRes; uniform float uExp,uT; uniform vec3 uSunS; uniform vec2 uShp; out vec4 o;
+uniform sampler2D tCol,tBloom,tBloomS,tL4,tL6; uniform vec2 uRes; uniform float uExp,uT; uniform vec3 uSunS,uLoc; uniform vec2 uShp; out vec4 o;
+float near4(sampler2D t,vec2 p){ vec2 q=.75/vec2(textureSize(t,0)); return .25*(lum(textureLod(t,p+q,0.).rgb)+lum(textureLod(t,p-q,0.).rgb)+lum(textureLod(t,p+vec2(q.x,-q.y),0.).rgb)+lum(textureLod(t,p+vec2(-q.x,q.y),0.).rgb)); }
 vec3 aces(vec3 v){ v=mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777)*v; vec3 a=v*(v+.0245786)-.000090537,b=v*(.983729*v+.4329510)+.238081; v=a/b; return clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*v,0.,1.); }
 void main(){ vec2 q=vUv-.5; float asp=uRes.x/uRes.y; float r2=dot(q*vec2(asp,1.),q*vec2(asp,1.)); vec2 ca=q*r2*.0016;
   vec3 c=vec3(textureLod(tCol,vUv-ca,0.).r,textureLod(tCol,vUv,0.).g,textureLod(tCol,vUv+ca,0.).b);
@@ -94,7 +95,10 @@ void main(){ vec2 q=vUv-.5; float asp=uRes.x/uRes.y; float r2=dot(q*vec2(asp,1.)
   // veiling glare and a faint ghost chain when the sun is in frame
   if(uSunS.z>0.){ vec2 s=uSunS.xy-.5; float vis=uSunS.z; vec2 d=(vUv-uSunS.xy)*vec2(asp,1.); float r=length(d); c+=vec3(1.,.50,.20)*vis*(.10*exp(-r*2.8)+.012); 
     for(int i=0;i<4;i++){float k=-.35-.42*float(i); vec2 g=(vUv-.5-s*k)*vec2(asp,1.); float rr=.018+.022*float(i*i%5); float m=smoothstep(rr,rr*.86,length(g)); c+=m*vis*(i==1?vec3(.012,.020,.016):i==3?vec3(.010,.012,.022):vec3(.022,.012,.006));} }
-  c*=uExp; c*=mix(1.,.62,smoothstep(.18,1.05,r2));
+  // local exposure: like an eye, areas in deep shade open up while the sun stays in the frame. uLoc: strength, most stops, corner darkening.
+  // What stands out from its surroundings by more than a stop or two follows its own brightness, so edges get no halo and lit windows do not burn out
+  if(uLoc.x>0.){ float e=log2(max(lum(c)*uExp,1e-5)),b=log2(max(mix(near4(tL4,vUv),near4(tL6,vUv),.4)*uExp,1e-5)),d=e-b; b+=d*smoothstep(.7,3.2,abs(d))*.85; c*=exp2(clamp((-2.3-b)*uLoc.x,0.,uLoc.y)); }
+  c*=uExp; c*=mix(1.,uLoc.z,smoothstep(.18,1.05,r2));
   c=aces(c*1.35);
   // print grade: cool toe, warm shoulder
   float l=lum(c); c=mix(c,c*vec3(.80,1.0,1.30),(1.-smoothstep(0.,.36,l))*.80); c=mix(c,c*vec3(1.045,1.,.93),smoothstep(.35,.95,l)); c=mix(vec3(l),c,1.06); c=c*.985+.0045*vec3(.8,.95,1.2);
@@ -113,7 +117,7 @@ export class Post {
     this.m.mb = pass(MB, { ...rec, tCol: T(), tVel: T(), tN: T(), uRes: out, uScale: sc, uMax: { value: 240 }, uEd: { value: 0 }, uFr: U.uFrame }, { name: 'mb' });
     this.m.down = pass(DOWN, { t: T(), uPx: { value: new THREE.Vector2() }, uFirst: { value: 0 } }); this.m.up = pass(UP, { t: T(), tB: T(), uPx: { value: new THREE.Vector2() }, uK: { value: .6 } });
     this.m.acc = pass(ACC, { t: T(), uW: { value: 1 } }, { blending: THREE.CustomBlending }); Object.assign(this.m.acc, { blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation, transparent: true });
-    this.m.fin = pass(FINAL, { tCol: T(), tBloom: T(), tBloomS: T(), uRes: out, uShp: { value: new THREE.Vector2(.7, .12) }, uExp: { value: 1 }, uT: { value: 0 }, uSunS: { value: new THREE.Vector3() } }, { name: 'final' });
+    this.m.fin = pass(FINAL, { tCol: T(), tBloom: T(), tBloomS: T(), tL4: T(), tL6: T(), uLoc: { value: new THREE.Vector3(0, 0, .62) }, uRes: out, uShp: { value: new THREE.Vector2(.7, .12) }, uExp: { value: 1 }, uT: { value: 0 }, uSunS: { value: new THREE.Vector3() } }, { name: 'final' });
   }
   // w, h: the output. The picture is rendered at this.w x this.h, which size() derives from the quality settings
   resize(w, h) { this.ow = w; this.oh = h; this.out.value.set(w, h); this.s = 0; this.size(); for (const k of ['B', 'A']) this[k]?.dispose(); for (const x of [...(this.H || []), ...(this.D || []), ...(this.Up || [])]) x.dispose(); this.H = [rt(w, h), rt(w, h)]; this.B = rt(w, h); this.A = rt(w, h, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
@@ -133,5 +137,5 @@ export class Post {
   accumulate(src, w, first) { const r = this.r; if (first) { r.setRenderTarget(this.A); r.setClearColor(0, 0); r.clear(true, false, false); } this.m.acc.uniforms.t.value = src; this.m.acc.uniforms.uW.value = w; draw(r, this.m.acc, this.A); return this.A.texture; }
   final(src, exp, sunS, t, target = null) { const r = this.r, d = this.m.down.uniforms, up = this.m.up.uniforms; let s = src, w = this.ow, h = this.oh; for (let i = 0; i < 8; i++) { d.t.value = s; d.uPx.value.set(1 / w, 1 / h); d.uFirst.value = i === 0 ? 1 : 0; draw(r, this.m.down, this.D[i]); s = this.D[i].texture; w = this.D[i].width; h = this.D[i].height; }
     let p = this.D[7]; for (let i = 6; i >= 0; i--) { up.t.value = p.texture; up.tB.value = this.D[i].texture; up.uPx.value.set(1 / p.width, 1 / p.height); up.uK.value = i > 4 ? .62 : .56; draw(r, this.m.up, this.Up[i]); p = this.Up[i]; }
-    const u = this.m.fin.uniforms; u.tCol.value = src; u.tBloom.value = this.Up[0].texture; u.tBloomS.value = this.Up[1].texture; u.uExp.value = exp; u.uSunS.value.copy(sunS); u.uT.value = (t * 60) % 977; draw(r, this.m.fin, target); }
+    const u = this.m.fin.uniforms; u.tCol.value = src; u.tBloom.value = this.Up[0].texture; u.tBloomS.value = this.Up[1].texture; u.tL4.value = this.D[4].texture; u.tL6.value = this.D[6].texture; u.uExp.value = exp; u.uSunS.value.copy(sunS); u.uT.value = (t * 60) % 977; draw(r, this.m.fin, target); }
 }
