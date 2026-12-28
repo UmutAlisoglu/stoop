@@ -3,6 +3,7 @@ import { GB, Inst, M4 } from './geo.js';
 import { rng, U, MAX_BOX, clamp, setBoxes } from '../engine/core.js';
 import { L } from './textures.js';
 import { solidMat, glassMat, farMat, riverMat } from './materials.js';
+import { ringBoxes, crownBoxes } from './crowns.js';
 
 import { HALF, WALK, BLOCK } from './layout.js';
 export { HALF, WALK, BLOCK };
@@ -90,7 +91,7 @@ export function buildCity() {
       for (let i = 0; i <= n; i++) { const t = -1 + 2 * i / n, a0 = t * hw0, a1 = t * hw1; const T = (v) => ax ? [v * sg, 0, 0] : [0, 0, -v * sg];
         solids.quad(P(a0 - W, d0, h0, H), P(a0 + W, d0, h0, H), P(a1 + W, d1, h1, H), P(a1 - W, d1, h1, H)); solids.quad(P(a0 + W, d0, h0, H), P(a0 + W, d0, h0, 0), P(a1 + W, d1, h1, 0), P(a1 + W, d1, h1, H), T(1)); solids.quad(P(a0 - W, d0, h0, 0), P(a0 - W, d0, h0, H), P(a1 - W, d1, h1, H), P(a1 - W, d1, h1, 0), T(-1)); } } };
   const core = new Inst(); const faces = []; const props = {}; const prop = (k) => (props[k] = props[k] || new Inst());
-  const steam = [], roofs = [], signs = [], ledges = [];
+  const steam = [], roofs = [], signs = [], ledges = [], crowns = []; /* crowns: collision boxes of pointed tops and thick masts */
   const solid = solidMat(), glass = glassMat(), far = farMat();
 
   // extra blocks continuing the hero treatment down the street
@@ -137,9 +138,9 @@ export function buildCity() {
     });
     // art deco crown
     const top = b.tiers[b.tiers.length - 1]; const xs = s * (HALF + top[2]), xb = s * (HALF + DEPTH - top[3]); const x0 = Math.min(xs, xb), x1 = Math.max(xs, xb), z0 = b.z[0] + top[4], z1 = b.z[1] - top[4], y = top[1];
-    if (b.name === 'L0a') { solids.set(L.COPPER, [1, 1, 1], .25).ring(x0 + 1.5, z0 + 1.5, x1 - 1.5, z1 - 1.5, y, [[0, 0], [0, 4], [-1.5, 6], [-4.2, 26], [-4.8, 26], [-4.8, 34], [-5.4, 36], [-7, 52]]); seams(x0 + 1.5, z0 + 1.5, x1 - 1.5, z1 - 1.5, y, [[-1.5, 6], [-4.2, 26]], .8); seams(x0 + 1.5, z0 + 1.5, x1 - 1.5, z1 - 1.5, y, [[-5.4, 36], [-7, 52]], .8); const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2; solids.set(L.METAL, [.6, .6, .6], .9).tube([cx, y + 48, cz], [cx, y + 92, cz], .6, .07, 10);
-      for (const [fx, fz] of [[x0 + 1, z0 + 1], [x1 - 1, z0 + 1], [x0 + 1, z1 - 1], [x1 - 1, z1 - 1]]) solids.set(L.LIME, tint).box(fx - .8, y, fz - .8, fx + .8, y + 7, fz + .8).box(fx - .5, y + 7, fz - .5, fx + .5, y + 9.5, fz + .5); }
-    if (b.name === 'R1a') { solids.set(L.COPPER, [1, 1, 1], .25).ring(x0 + 1, z0 + 1, x1 - 1, z1 - 1, y, [[0, 0], [0, 3], [-5, 14], [-5.4, 14], [-5.4, 18], [-7, 25]]); seams(x0 + 1, z0 + 1, x1 - 1, z1 - 1, y, [[0, 3], [-5, 14]], .85); seams(x0 + 1, z0 + 1, x1 - 1, z1 - 1, y, [[-5.4, 18], [-7, 25]], .85); }
+    if (b.name === 'L0a') { const prof = [[0, 0], [0, 4], [-1.5, 6], [-4.2, 26], [-4.8, 26], [-4.8, 34], [-5.4, 36], [-7, 52]]; ringBoxes(x0 + 1.5, z0 + 1.5, x1 - 1.5, z1 - 1.5, y, prof, { seed }, crowns); solids.set(L.COPPER, [1, 1, 1], .25).ring(x0 + 1.5, z0 + 1.5, x1 - 1.5, z1 - 1.5, y, prof); seams(x0 + 1.5, z0 + 1.5, x1 - 1.5, z1 - 1.5, y, [[-1.5, 6], [-4.2, 26]], .8); seams(x0 + 1.5, z0 + 1.5, x1 - 1.5, z1 - 1.5, y, [[-5.4, 36], [-7, 52]], .8); const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2; solids.set(L.METAL, [.6, .6, .6], .9).tube([cx, y + 48, cz], [cx, y + 92, cz], .6, .07, 10); ringBoxes(cx, cz, cx, cz, y, [[.6, 48], [.35, 70], [.16, 86]], { seed }, crowns);
+      for (const [fx, fz] of [[x0 + 1, z0 + 1], [x1 - 1, z0 + 1], [x0 + 1, z1 - 1], [x1 - 1, z1 - 1]]) { solids.set(L.LIME, tint).box(fx - .8, y, fz - .8, fx + .8, y + 7, fz + .8).box(fx - .5, y + 7, fz - .5, fx + .5, y + 9.5, fz + .5); ringBoxes(fx, fz, fx, fz, y, [[.8, 0], [.8, 7], [.5, 7], [.5, 9.5]], { seed }, crowns); } }
+    if (b.name === 'R1a') { const prof = [[0, 0], [0, 3], [-5, 14], [-5.4, 14], [-5.4, 18], [-7, 25]]; ringBoxes(x0 + 1, z0 + 1, x1 - 1, z1 - 1, y, prof, { seed }, crowns); solids.set(L.COPPER, [1, 1, 1], .25).ring(x0 + 1, z0 + 1, x1 - 1, z1 - 1, y, prof); seams(x0 + 1, z0 + 1, x1 - 1, z1 - 1, y, [[0, 3], [-5, 14]], .85); seams(x0 + 1, z0 + 1, x1 - 1, z1 - 1, y, [[-5.4, 18], [-7, 25]], .85); }
   });
 
   // ---------------------------------------------------------------- rooftop life
@@ -210,12 +211,12 @@ export function buildCity() {
   for (let k = 0; k <= 26; k++) for (const s of [-1, 1]) for (const [a, bq] of colX(k)) for (let j = -5; j <= 40; j++) {
     const bz0 = -j * 120 - 106, bz1 = -j * 120 - 14; let z = bz0; while (z < bz1 - 8) { let w = 24 + R() * 40; if (bz1 - z - w < 18) w = bz1 - z; const X = s * (a + bq) / 2, Z = z + w / 2; const dd = Math.hypot(X, Z + 60); const mid = Math.exp(-Math.pow(dd / 900, 2)); let h = 18 + R() * 46 + mid * Math.pow(R(), 1.7) * 330; if (R() < .025 * (1 + mid * 2) && dd > 150) h += 150 + R() * 130; if (k === 0 && j >= 0 && j < 4) h = Math.min(h, j < 1 ? 330 : 190);
       if (dd > 1700) h *= .72; const st = R() < .30 + mid * .2 ? 0 : R() < .5 ? 1 : 2; const seed = R(); const pal = st === 0 ? [T_BLUE, T_TEAL, T_BRONZE, T_GREY, T_CLEAR][Math.floor(R() * 5)] : [.75 + R() * .3, .70 + R() * .26, .62 + R() * .28]; const wx = bq - a, tiers = h > 90 ? (R() < .6 ? 3 : 2) : R() < .3 ? 2 : 1; let y = 0, ix = 0, iz = 0;
-      for (let t = 0; t < tiers; t++) { const y1 = t === tiers - 1 ? h : h * (tiers === 2 ? .62 : t === 0 ? .42 : .8); const M = M4(X, (y + y1) / 2, Z, 0, wx - ix, y1 - y, w - iz - 1); core2.add(M, [st, R() < .5 ? 1 : 0, seed, 0], [...pal, 1]); massing.push({ min: [X - (wx - ix) / 2, y, Z - (w - iz - 1) / 2], max: [X + (wx - ix) / 2, y1, Z + (w - iz - 1) / 2], style: st === 0 ? 0 : 1, seed }); if (dd < 190) nearBoxes.push({ min: [X - (wx - ix) / 2, y, Z - (w - iz - 1) / 2], max: [X + (wx - ix) / 2, y1, Z + (w - iz - 1) / 2], style: st === 0 ? 0 : 1, seed, d: dd }); y = y1; ix += wx * (.12 + R() * .16); iz += w * (.12 + R() * .16); }
+      for (let t = 0; t < tiers; t++) { const y1 = t === tiers - 1 ? h : h * (tiers === 2 ? .62 : t === 0 ? .42 : .8); const M = M4(X, (y + y1) / 2, Z, 0, wx - ix, y1 - y, w - iz - 1); core2.add(M, [st, R() < .5 ? 1 : 0, seed, 0], [...pal, 1]); massing.push({ min: [X - (wx - ix) / 2, y, Z - (w - iz - 1) / 2], max: [X + (wx - ix) / 2, y1, Z + (w - iz - 1) / 2], style: st === 0 ? 0 : 1, seed, rim: 0 }); if (dd < 190) nearBoxes.push({ min: [X - (wx - ix) / 2, y, Z - (w - iz - 1) / 2], max: [X + (wx - ix) / 2, y1, Z + (w - iz - 1) / 2], style: st === 0 ? 0 : 1, seed, d: dd }); y = y1; ix += wx * (.12 + R() * .16); iz += w * (.12 + R() * .16); }
       if (h > 120) { // skyline crowns
         const tw = wx - ix + wx * 0, td = w - iz - 1 + 0; const lastW = Math.max(8, wx - (ix - wx * .0)), k = R(); const cw = Math.max(9, (wx - ix) + wx * .14), cd = Math.max(9, (w - iz - 1) + w * .14); const c = st === 0 ? [.42, .45, .5] : pal.map((v) => v * .85); const base = M4(X, h, Z, 0, cw, 1, cd);
-        const put = (n, sy, t = c) => prop(n).add(M4(X, h, Z, 0, cw, sy, cd), [0, 0, R(), 0], [...t, 1]);
-        if (st === 0) { if (k < .38) put('crWedge', 14 + R() * 26); else if (k < .72) { put('crMech', 7 + R() * 5); if (R() < .6) prop('crMast').add(M4(X + (R() - .5) * 5, h + 6, Z, 0, 1, 24 + R() * 40, 1), [0, 0, 0, 0]); } else { put('crStep', 12 + R() * 14); prop('crMast').add(M4(X, h + 12, Z, 0, 1.6, 45 + R() * 50, 1.6), [0, 0, 0, 0]); } }
-        else if (k < .36) put('crPyr', cw * (.55 + R() * .7), R() < .5 ? [.32, .62, .52] : c); else if (k < .72) { put('crStep', 16 + R() * 18); if (h > 190) prop('crMast').add(M4(X, h + 16, Z, 0, 1.5, 30 + R() * 45, 1.5), [0, 0, 0, 0]); } else put('crMech', 7 + R() * 6); }
+        const mast = (x, y, sx, sy) => crownBoxes('crMast', x, y, Z, sx, sy, sx, { seed }, crowns); const put = (n, sy, t = c) => crownBoxes(n, X, h, Z, cw, sy, cd, { seed, style: st === 0 ? 0 : 1 }, crowns) && prop(n).add(M4(X, h, Z, 0, cw, sy, cd), [0, 0, R(), 0], [...t, 1]);
+        if (st === 0) { if (k < .38) put('crWedge', 14 + R() * 26); else if (k < .72) { put('crMech', 7 + R() * 5); if (R() < .6) { const mx = X + (R() - .5) * 5, mh = 24 + R() * 40; mast(mx, h + 6, 1, mh); prop('crMast').add(M4(mx, h + 6, Z, 0, 1, mh, 1), [0, 0, 0, 0]); } } else { put('crStep', 12 + R() * 14); const mh = 45 + R() * 50; mast(X, h + 12, 1.6, mh); prop('crMast').add(M4(X, h + 12, Z, 0, 1.6, mh, 1.6), [0, 0, 0, 0]); } }
+        else if (k < .36) put('crPyr', cw * (.55 + R() * .7), R() < .5 ? [.32, .62, .52] : c); else if (k < .72) { put('crStep', 16 + R() * 18); if (h > 190) { const mh = 30 + R() * 45; mast(X, h + 16, 1.5, mh); prop('crMast').add(M4(X, h + 16, Z, 0, 1.5, mh, 1.5), [0, 0, 0, 0]); } } else put('crMech', 7 + R() * 6); }
       if (dd < 760 && h < 240 && st) { const k2 = .9 + R() * .3; if (R() < .75) prop('towerFar').add(M4(X + (R() - .5) * (wx - ix) * .3, h, Z + (R() - .5) * (w - iz) * .3, R() * 6, k2, k2, k2), [0, 0, R(), 0], [.8 + R() * .4, .8 + R() * .3, .8 + R() * .3, 1]); } if (dd < 620) for (let q = 0; q < 4; q++) prop(R() < .5 ? 'hvac' : R() < .5 ? 'bulk' : 'duct').add(M4(X + (R() - .5) * (wx - ix) * .7, h, Z + (R() - .5) * (w - iz) * .7, Math.floor(R() * 4) * Math.PI / 2), [0, 0, R(), 0]); if (dd < 500 && R() < .4) steam.push({ p: [X + (R() - .5) * 10, h + 1, Z + (R() - .5) * 10], size: 2.2, rate: 1, kind: 1 });
       z += w; } }
   // across the water: a low, hazy far shore so the city never just stops
@@ -243,6 +244,6 @@ export function buildCity() {
   { const river = new GB(); const X = 2785, Z0 = 640, Z1 = -4945, F = 15000, y = .35; for (const [a, b, c, d] of [[-F, F, -F, Z1], [-F, F, Z0, F], [-F, -X, Z1, Z0], [X, F, Z1, Z0]]) river.quad([a, y, d], [b, y, d], [b, y, c], [a, y, c], [0, 1, 0]); const m = new THREE.Mesh(river.build(), riverMat()); m.frustumCulled = false; group.add(m); }
   const hero = boxes.slice(); hero.forEach((b) => { b.rim = b.style < .5 ? 1.5 : 1.22; }); /* height of the parapet above the roof, .38 m thick */ boxes.push(...nearBoxes.sort((a, b) => a.d - b.d).slice(0, MAX_BOX - boxes.length)); // hero volumes first, then nearest massing
   const list = setBoxes(boxes);
-  return { group, boxes: list, solids: hero.concat(massing), steam, roofs, ledge: ledges[0], plan, solid, dbl };
+  return { group, boxes: list, solids: hero.concat(massing, crowns), steam, roofs, ledge: ledges[0], plan, solid, dbl };
 }
 const core2 = new Inst();
