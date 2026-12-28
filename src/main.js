@@ -4,6 +4,7 @@ import { buildSky } from './engine/sky.js';
 import { buildTextures } from './city/textures.js';
 import { buildCity } from './city/city.js';
 import { cull, look, watch } from './engine/cull.js';
+import { quality, setQuality, pickQuality } from './engine/quality.js';
 import { light, buildSunShadow, buildVolume, followLight } from './engine/light.js';
 import { Post } from './engine/post.js';
 import { buildStreet } from './street/street.js';
@@ -13,7 +14,7 @@ const Q = new URLSearchParams(location.search), CAPTURE = Q.has('capture');
 const canvas = document.getElementById('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: CAPTURE });
 renderer.autoClear = false; renderer.info.autoReset = true; renderer.setPixelRatio(1); renderer.debug.checkShaderErrors = CAPTURE || Q.has('debug');
-const gl = renderer.getContext(); gl.getExtension('EXT_color_buffer_float'); gl.getExtension('OES_texture_float_linear');
+const gl = renderer.getContext(); gl.getExtension('EXT_color_buffer_float'); gl.getExtension('OES_texture_float_linear'); pickQuality(gl, Q.get('q') || (CAPTURE ? 'ultra' : ''));
 const scene = new THREE.Scene(), fx = new THREE.Scene(); scene.matrixAutoUpdate = false;
 const cam = new THREE.PerspectiveCamera(60, 16 / 9, .22, 9000); const post = new Post(renderer);
 const msg = document.getElementById('msg'), pg = document.getElementById('pg');
@@ -48,7 +49,7 @@ async function init() {
 // ------------------------------------------------ one sample of the shot at time t (velocity measured against tPrev)
 let frame = 0; const v3 = new THREE.Vector3(), vp = new THREE.Matrix4();
 const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
-function setCam(t) { view.camera(t, cam); if (window.__cam) window.__cam(cam, t); cam.aspect = post.w / post.h; cam.updateProjectionMatrix(); cam.updateMatrixWorld(true); }
+function setCam(t) { view.camera(t, cam); if (window.__cam) window.__cam(cam, t); cam.aspect = post.ow / post.oh; cam.updateProjectionMatrix(); cam.updateMatrixWorld(true); }
 function sample(t, tPrev, jx, jy) {
   setCam(tPrev); U.uPrevVP.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); setCam(t); U.uVP.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); U.uCam.value.copy(cam.position);
   { const i = (frame % 64) + 1; cam.projectionMatrix.elements[8] += ((jx ?? halton(i, 2)) - .5) * 2 / post.w; cam.projectionMatrix.elements[9] += ((jy ?? halton(i, 3)) - .5) * 2 / post.h; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert(); }
@@ -63,19 +64,19 @@ const SHUTTER = 1 / 90; // seconds the virtual shutter stays open
 // offline quality: true sub-frame accumulation across the shutter
 // The pixel offsets use the R2 sequence: a base-2 one alternates left and right, locks onto the motion and leaves stepped ghosts.
 // Each sub-frame is smeared over several time steps, so neighbours overlap into an even streak with soft shutter edges.
-function still(t, n) { post.live = false; let tex; for (let i = 0; i < n; i++) { const a = t + ((i + .5) / n - .5) * SHUTTER; sample(a, a - SHUTTER / n, (.5 + i * .7548776662) % 1, (.5 + i * .5698402910) % 1); post.blur(post.C.textures[0], n > 3 ? Math.min(6, Math.max(2, n / 3)) : 1, post.B); tex = post.accumulate(post.B.texture, 1 / n, i === 0); } setCam(t); let occ = 0; for (let k = -3; k <= 3; k++) { view.camera(t + k * .02, cam); occ += sunOcc(cam.position) / 7; } setCam(t); sunScreen(sunS); sunS.z = sunS.z || occ > 0 ? occ : 0; const p = sunS; if (Math.abs(p.x - .5) > .75 || Math.abs(p.y - .5) > .75) p.z = 0; post.final(tex, view.exposure(t), sunS, t); }
+function still(t, n) { post.live = false; post.size(1); let tex; for (let i = 0; i < n; i++) { const a = t + ((i + .5) / n - .5) * SHUTTER; sample(a, a - SHUTTER / n, (.5 + i * .7548776662) % 1, (.5 + i * .5698402910) % 1); post.blur(post.C.textures[0], n > 3 ? Math.min(6, Math.max(2, n / 3)) : 1, post.B); tex = post.accumulate(post.B.texture, 1 / n, i === 0); } setCam(t); let occ = 0; for (let k = -3; k <= 3; k++) { view.camera(t + k * .02, cam); occ += sunOcc(cam.position) / 7; } setCam(t); sunScreen(sunS); sunS.z = sunS.z || occ > 0 ? occ : 0; const p = sunS; if (Math.abs(p.x - .5) > .75 || Math.abs(p.y - .5) > .75) p.z = 0; post.final(tex, view.exposure(t), sunS, t); }
 
 // realtime quality: one sample per displayed frame, temporal AA, velocity-buffer motion blur
-function live(t, tPrev) { post.live = !post.reset; sample(t, tPrev); const h = post.taa(); post.blur(h, SHUTTER / Math.max(t - tPrev, 1e-3), post.B); sunScreen(sunS); sunSm += (sunS.z - sunSm) * .25; sunS.z = sunSm; post.final(post.B.texture, view.exposure(t), sunS, t); }
+function live(t, tPrev) { post.live = !post.reset; post.size(); sample(t, tPrev); const h = post.taa(); post.blur(h, SHUTTER / Math.max(t - tPrev, 1e-3), post.B); sunScreen(sunS); sunSm += (sunS.z - sunSm) * .25; sunS.z = sunSm; post.final(post.B.texture, view.exposure(t), sunS, t); }
 
 let dyn = 1; // resolution multiplier, lowered when the GPU cannot hold the display rate
-function resize() { let w, h; if (CAPTURE) { w = +Q.get('w') || 1920; h = +Q.get('h') || 1080; } else { const W = innerWidth, H = innerHeight; let cw = W, ch = Math.round(W * 9 / 16); if (ch > H) { ch = H; cw = Math.round(H * 16 / 9); } if (view.fill) { cw = W; ch = H; } const s = clamp((+Q.get('scale') || Math.min(devicePixelRatio, 1.5)), .3, 3) * dyn; w = Math.round(cw * s); h = Math.round(ch * s); const cap = Math.min(1, 2560 / w); w = Math.round(w * cap); h = Math.round(h * cap); canvas.style.width = cw + 'px'; canvas.style.height = ch + 'px'; } renderer.setSize(w, h, false); post.resize(w, h); }
+function resize() { let w, h; if (CAPTURE) { w = +Q.get('w') || 1920; h = +Q.get('h') || 1080; } else { const W = innerWidth, H = innerHeight; let cw = W, ch = Math.round(W * 9 / 16); if (ch > H) { ch = H; cw = Math.round(H * 16 / 9); } if (view.fill) { cw = W; ch = H; } const s = clamp((+Q.get('scale') || Math.min(devicePixelRatio, 1.5)), .3, 3); w = Math.round(cw * s); h = Math.round(ch * s); const cap = Math.min(1, 2560 / w); w = Math.round(w * cap); h = Math.round(h * cap); canvas.style.width = cw + 'px'; canvas.style.height = ch + 'px'; } renderer.setSize(w, h, false); post.dyn = dyn; post.resize(w, h); }
 
 init().then(async () => {
   resize(); await precompile(); const info = gl.getExtension('WEBGL_debug_renderer_info'); window.__info = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : '';
   window.__shot = { frame(t, n, type, q) { view.before?.(t); frame = Math.round(t * 960) % 64; still(t, n); return canvas.toDataURL(type, q); }, live(t, type, q) { post.reset = true; for (let i = 14; i >= 0; i--) live(t - i / 60, t - (i + 1) / 60); return canvas.toDataURL(type, q); },
     bench(t, n = 30) { const px = new Uint8Array(4); const sync = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); live(t, t - 1 / 60); sync(); const a = performance.now(); for (let i = 0; i < n; i++) live(t + i / 600, t + i / 600 - 1 / 60); renderer.setRenderTarget(null); sync(); return +((performance.now() - a) / n).toFixed(2); },
-    stats: () => ({ calls: post.calls, tris: post.tris, boxes: U.uBoxN.value }), post, U, scene, renderer, cam, light, cull, step(t, tPrev, cut) { if (cut) post.reset = true; live(t, tPrev); } };
+    stats: () => ({ calls: post.calls, tris: post.tris, boxes: U.uBoxN.value }), post, U, scene, renderer, cam, light, cull, quality, setQuality, step(t, tPrev, cut) { if (cut) post.reset = true; live(t, tPrev); } };
   await warm(); const w0 = performance.now(); live(0, -1 / 60); post.reset = true; still(0, 1); gl.finish(); if (CAPTURE) window.__times.push('first ' + (performance.now() - w0).toFixed(0)); document.getElementById('load').style.opacity = 0;
   if (Q.has('game')) { const { startGame } = await import('./game/game.js'); window.__game = startGame({ Q, CAPTURE, canvas, renderer, gl, scene, fx, cam, post, view, cast, live, still, resize, setScale: (k) => { dyn = k; resize(); }, getScale: () => dyn }); } else if (!CAPTURE) player(); window.__ready = true;
 }).catch((e) => { console.error(e); window.__fail = String(e.stack || e); msg.textContent = 'This scene needs WebGL 2 with float render targets. ' + e.message; });
