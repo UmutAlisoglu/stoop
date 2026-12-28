@@ -41,7 +41,7 @@ export class Sim {
   load(o) { this.R = o.R; this.n = o.n; o.L.forEach((q, i) => { const l = this.lanes[i]; l.L.set(q[0]); l.n = q[0].length; l.ghost = q[1]; l.gs = q[2]; l.bay.set(q[3]); l.g0 = q[4]; l.inc = q[5]; }); for (const k in o) if (ArrayBuffer.isView(o[k])) this[k].set(o[k]); this.t = 0; }
 
   // state at time t: this.a says how far between the last two steps it lies
-  run(t) { if (t < this.t - DT * 2.5) this.load(this.snap); if (t > this.t + 45) this.t = t - 4; let m = false; while (this.t < t) { this.step(); m = true; } if (m) this.bucket(); this.a = 1 + (t - this.t) / DT; }
+  run(t) { let m = false; if (t < this.t - DT * 2.5) { m = true; this.load(this.snap); } if (t > this.t + 45) this.t = t - 4; while (this.t < t) { this.step(); m = true; } if (m) this.bucket(); this.a = 1 + (t - this.t) / DT; }
 
   step() {
     const t = (this.t += DT), S = this.s, V = this.v, H = this.half; this.px.set(this.x); this.pz.set(this.z); this.ph.set(this.h); const O = this.occ, O1 = this.occ1; O.set(O1); O1.fill(0); // cars inside each junction, by the direction they came from
