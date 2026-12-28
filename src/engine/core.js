@@ -123,9 +123,10 @@ vec3 glassCaustics(vec3 p,vec3 n){
   float zone=smoothstep(.55,.68,vn2(vec2(c.x*.021+(abs(n.x)>.5?p.x:p.z)*.02,c.y*.015)+4.7)); if(zone<=0.)return vec3(0);
   float w=distance(p,uCam)*.0011/max(abs(dot(n,normalize(p-uCam))),.1); vec4 r=vec4(h22(id+7.),h22(id+31.)); f-=(r.xy-.5)*.6; f+=vec2(f.y,-f.x*.6)*(r.z-.5)*.24;
   float bow=r.w*1.5-.75; vec2 h=vec2(.86,1.30)*(1.-.28*bow); f.x*=1.+bow*.30*f.y*f.y/(h.y*h.y); f.y*=1.+bow*.12*f.x*f.x/(h.x*h.x);
-  float s=.17+w; vec2 e=h-abs(f),b=smoothstep(-s,s,e); float d=min(e.x,e.y),fold=exp(-(d-.16)*(d-.16)/(.012+w*w)); /* the brighter fold just inside the edge */
-  float k=mix(b.x*b.y*step(.16,fract(r.x*37.+r.w))*(.62+.75*fold*sat(.4+bow))/(h.x*h.y),.40,smoothstep(.55,1.7,w));
-  return uSunCol*vec3(.86,1.0,1.25)*k*zone*.21*smoothstep(6.,60.,p.y);}
+  /* the disc of the sun blurs every edge by half a metre on the way across the street; what is left inside is a brighter streak where the pane bends */
+  float s=.42+.25*r.y+w; vec2 e=h+.10-abs(f),b=smoothstep(-s,s,e); float d=f.x*.8+f.y*(r.x-.5)*.9,fold=exp(-d*d/(.10+w*w));
+  float k=mix(b.x*b.y*step(.16,fract(r.x*37.+r.w))*(.70+.65*fold*sat(.5+bow))*(.55+.9*r.y)/(h.x*h.y),.40,smoothstep(.55,1.7,w));
+  return uSunCol*vec3(.72,1.05,1.75)*k*zone*.17*smoothstep(6.,60.,p.y);}
 `;
 
 export const OUTS = /* glsl */`
