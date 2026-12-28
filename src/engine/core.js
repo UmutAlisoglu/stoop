@@ -83,7 +83,7 @@ vec3 groundRefl(vec3 p,vec3 irr,float sv){return vec3(.05)*(irr+uSunCol*uSunDir.
 uniform int uBounces;
 #ifdef NOTRACE
 /* no rays (lowest quality): a street wall as bright as the light around it below the skyline, the sky above */
-vec3 traceRefl(vec3 p,vec3 n,vec3 rd,float rough,float px,out float hitT){ hitT=60.; vec3 h=p+rd*28.; float up=smoothstep(.0,.55,rd.y+(p.y-60.)*.0022); vec3 w=vec3(.13,.115,.10)*volIrr1(max(h,vec3(-1e5,2.,-1e5)),-rd)/PI+vec3(1.,.62,.32)*.05*smoothstep(-.35,.05,rd.y); return mix(w,sky(normalize(vec3(rd.x,max(rd.y,.02),rd.z)),max(rough*8.,1.)),up)+uSunCol*vec3(1.,.80,.58)*hgS(dot(rd,uSunDir))*.12*sunVis1(h); }
+vec3 traceRefl(vec3 p,vec3 n,vec3 rd,float rough,float px,out float hitT){ hitT=60.; vec3 h=p+rd*28.; float up=smoothstep(.0,.55,rd.y+(p.y-60.)*.0022); vec3 w=vec3(.13,.115,.10)*volIrr1(max(h,vec3(-1e5,2.,-1e5)),-rd)/PI+vec3(1.,.62,.32)*.05*smoothstep(-.35,.05,rd.y); return mix(w,sky(normalize(vec3(rd.x,max(rd.y,.02),rd.z)),max(rough*8.,1.)),up)+uSunCol*vec3(1.,.80,.58)*hgS(dot(rd,uSunDir))*.05*up; }
 #else
 vec3 traceRefl(vec3 p,vec3 n,vec3 rd,float rough,float px,out float hitT){
   float t=1e5; int id=traceBoxes(p+n*.05,rd,t); hitT=t;
