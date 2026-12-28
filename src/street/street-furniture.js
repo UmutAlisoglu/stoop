@@ -20,7 +20,7 @@ export function furnish(streets, K, sign, group, city) {
   const awn = [0, 1].map((st) => streets.use(new Kind(group, 'awning' + st, [{ geo: awning(st, 6), mat: city.dbl, to: 60, cap: 60 }, { geo: awning(st, 2), mat: city.dbl, to: 420, cap: 260 }], 3.5, 3.5)));
   const goose = streets.use(new Kind(group, 'goose', [{ geo: gooseGeo(), mat: city.solid, to: 75, cap: 420 }], .6, 0));
   const CLOTH = [[.50, .10, .08], [.10, .22, .16], [.10, .13, .24], [.42, .38, .30], [.055, .055, .06], [.36, .16, .06], [.09, .20, .26]];
-  const NEWS = [[.42, .03, .025, 1], [.03, .08, .28, 1], [.55, .36, .02, 1], [.55, .55, .52, 1], [.03, .20, .11, 1]], BIKE = [[.02, .02, .022, 1], [.30, .03, .02, 1], [.02, .12, .22, 1], [.35, .35, .34, 1], [.03, .16, .10, 1]];
+  const NEWS = [[.42, .03, .025, 1], [.03, .08, .28, 1], [.55, .36, .02, 1], [.55, .55, .52, 1], [.03, .20, .11, 1]], BIKE = [[.030, .032, .036, 1], [.52, .035, .022, 1], [.025, .20, .40, 1], [.62, .60, .54, 1], [.05, .26, .15, 1]];
 
   // The house behind a place of the building line. Ground floors belong to the city (stream.tiers); signs and awnings only go where it
   // has put a shop, in the middle of the bay and on its sign board: module -> bay width, how far the board stands out, its middle, its height

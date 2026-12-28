@@ -287,7 +287,7 @@ void main(){
       // centre high brake light
       { float c=aa(bx(vec2(ax,vL.y-uP[13].x),vec2(uP[13].y*.7,.007)),px)*step(ln.z,-.15)*back; em+=vec3(1.,.016,.007)*c*brake*3.2*(.15+.85*pow(sat(-lv.z),2.)); }
       // road film, water streaks
-      float gx=vn2(vL.zy*vec2(3.,7.)+seed*31.),lowd=smoothstep(uP[14].x+.42,uP[14].x,vL.y); float grime=(1.-top)*(lowd*(.30+.55*gx)+(ty>3.5?.22:.06)*smoothstep(.45,.8,vn2(vec2((side>.5?vL.z:vL.x)*9.,vL.y*.8+seed*9.)))); grime=max(grime,(1.-top)*.55*smoothstep(.16,.0,arch)*gx); grime=max(grime,top*.10*vn2(vL.xz*2.3+seed*7.)); alb=mix(alb,vec3(.075,.067,.058),grime*.8); rough=mix(rough,.8,grime); coat*=1.-.8*grime; ao=mix(1.,smoothstep(.0,.62,vL.y),.8*(1.-top)); ao*=mix(.55,1.,smoothstep(-.02,.09,arch)); ao*=mix(1.,.72,exp(-abs(vG.x)/.02)*step(0.,vG.x)*(1.-top)); }
+      float gx=vn2(vL.zy*vec2(3.,7.)+seed*31.),lowd=smoothstep(uP[14].x+.42,uP[14].x,vL.y); float grime=(1.-top)*(lowd*(.30+.55*gx)+(ty>3.5?.13:.05)*smoothstep(.52,.92,vn2(vec2((side>.5?vL.z:vL.x)*27.,vL.y*.6+seed*9.))+.25*vn2(vL.zy*1.3+seed*5.))); grime=max(grime,(1.-top)*.55*smoothstep(.16,.0,arch)*gx); grime=max(grime,top*.10*vn2(vL.xz*2.3+seed*7.)); alb=mix(alb,vec3(.075,.067,.058),grime*.8); rough=mix(rough,.8,grime); coat*=1.-.8*grime; ao=mix(1.,smoothstep(.0,.62,vL.y),.8*(1.-top)); ao*=mix(.55,1.,smoothstep(-.02,.09,arch)); ao*=mix(1.,.72,exp(-abs(vG.x)/.02)*step(0.,vG.x)*(1.-top)); }
   }
   else if(kind<1.5){alb=vec3(.014);rough=.55;coat=.15;}
   else if(kind<2.5){alb=vec3(.017,.017,.018)*(.8+.5*vn2(vL.zy*31.));rough=.78;coat=0.;ao=.35+.65*smoothstep(.0,.5,vL.y); alb=mix(alb,vec3(.05,.045,.04),.35*vn2(vL.zy*7.+seed*9.));}
